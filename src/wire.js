@@ -110,14 +110,18 @@ const readBytes = ({ state, n }) =>
   );
 
 export const buffered = pipe(
-  assign({ buffer: () => Buffer.alloc(0) }),
+  assign({ buffer: pipe(() => 0, Buffer.alloc) }),
   (state) => (n) => readBytes({ state, n })
 );
 
 const chunks = (iterator) =>
   pipe(
     () => iterator.next(),
-    switchCase(get("done"), () => fail("Connection closed"), get("value"))
+    switchCase(
+      get("done"),
+      pipe(() => "Connection closed", fail),
+      get("value")
+    )
   );
 
 export const stream = (socket) =>
@@ -162,9 +166,10 @@ const encode = ({ payload, tx }) =>
     size,
     switchCase(
       () => Boolean(tx),
-      (n) => padding({ length: n, block: 16 }),
-      (n) => padding({ length: n + 4, block: 8 })
+      (length) => ({ length, block: 16 }),
+      (n) => ({ length: n + 4, block: 8 })
     ),
+    padding,
     (pad) => concatBytes(encodeByte(pad), payload, randomBytes(pad)),
     (data) => ({ data, tx }),
     frame
@@ -249,7 +254,7 @@ const line = ({ read, prefix }) =>
     switchCase(
       eq(identity, "\n"),
       () => prefix.trimEnd(),
-      (c) => line({ read, prefix: prefix + c })
+      pipe((c) => ({ read, prefix: prefix + c }), line)
     )
   );
 
@@ -259,8 +264,10 @@ const version = ({ read, n }) =>
     tap((count) => assert(count < 20)),
     () => ({ read, prefix: "" }),
     line,
-    switchCase(callProp("startsWith", "SSH-2.0-"), encodeSshString, () =>
-      version({ read, n: n + 1 })
+    switchCase(
+      callProp("startsWith", "SSH-2.0-"),
+      encodeSshString,
+      pipe(() => ({ read, n: n + 1 }), version)
     )
   );
 

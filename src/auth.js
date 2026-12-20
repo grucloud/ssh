@@ -148,7 +148,7 @@ const response = ({ state, method }) =>
       ),
       type(60),
       change({ state, method }),
-      () => fail("Unexpected authentication response")
+      pipe(() => "Unexpected authentication response", fail)
     )
   );
 
@@ -188,32 +188,43 @@ const login = ({ wire, options, loginKey, ...rest }) =>
     wire.expect,
     switchCase(
       () => Boolean(options.identity),
-      () =>
-        loginKey({
+      pipe(
+        () => ({
           key: encodePublicKey(options.identity.publicKey),
-          sign: (data) => signature({ key: options.identity.privateKey, data }),
+          sign: pipe(
+            (data) => ({ key: options.identity.privateKey, data }),
+            signature
+          ),
         }),
+        loginKey
+      ),
       false
     ),
     switchCase(
       Boolean,
       true,
       () => Boolean(options.agent),
-      () => agentLogin({ path: options.agent, login: loginKey }),
+      pipe(() => ({ path: options.agent, login: loginKey }), agentLogin),
       false
     ),
     switchCase(
       Boolean,
       true,
       () => Object.hasOwn(options, "password"),
-      () =>
-        passwordLogin({
+      pipe(
+        () => ({
           state: { wire, options, ...rest },
           fields: [encodeByte(0), encodeSshString(options.password)],
         }),
+        passwordLogin
+      ),
       false
     ),
-    switchCase(Boolean, true, () => fail("SSH authentication failed"))
+    switchCase(
+      Boolean,
+      true,
+      pipe(() => "SSH authentication failed", fail)
+    )
   );
 
 export const authenticate = pipe(

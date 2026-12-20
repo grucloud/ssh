@@ -71,7 +71,7 @@ const next = ({ wire, local, send }) =>
     tap((r) => assert.equal(r.readUint32(), local)),
     switchCase(
       or(type(93), type(96)),
-      () => next({ wire, local, send }),
+      pipe(() => ({ wire, local, send }), next),
       type(94),
       data(send),
       type(95),
@@ -314,7 +314,10 @@ const copy = (state) =>
 const copyFile = ({ request, local, handle, upload }) =>
   pipe(
     { request, local, handle, upload, bytes: 0 },
-    assign({ buf: () => Buffer.alloc(16384), offset: () => Buffer.alloc(8) }),
+    assign({
+      buf: pipe(() => 16384, Buffer.alloc),
+      offset: pipe(() => 8, Buffer.alloc),
+    }),
     copy
   );
 
@@ -350,31 +353,43 @@ const transfer = ({ ch, task: { from, to, upload } }) =>
     () => requests(ch),
     switchCase(
       () => upload,
-      (request) =>
-        local({
+      pipe(
+        (request) => ({
           path: from,
           mode: "r",
-          run: (file) =>
-            remote({
+          run: pipe(
+            (file) => ({
               request,
               path: to,
               flags: 26,
-              run: (handle) =>
-                copyFile({ request, local: file, handle, upload: true }),
+              run: pipe(
+                (handle) => ({ request, local: file, handle, upload: true }),
+                copyFile
+              ),
             }),
+            remote
+          ),
         }),
-      (request) =>
-        remote({
+        local
+      ),
+      pipe(
+        (request) => ({
           request,
           path: from,
           flags: 1,
-          run: (handle) =>
-            local({
+          run: pipe(
+            (handle) => ({
               path: to,
               mode: "w",
-              run: (file) =>
-                copyFile({ request, local: file, handle, upload: false }),
+              run: pipe(
+                (local) => ({ request, local, handle, upload: false }),
+                copyFile
+              ),
             }),
-        })
+            local
+          ),
+        }),
+        remote
+      )
     )
   )();

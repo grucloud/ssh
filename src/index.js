@@ -42,7 +42,7 @@ const transfer =
     run({ kind: "subsystem", value: "sftp", task: { from, to, upload } });
 
 const session = pipe(assign({ schedule }), ({ schedule, close }) => ({
-  exec: (command) => schedule({ kind: "exec", value: command }),
+  exec: pipe((value) => ({ kind: "exec", value }), schedule),
   putFile: transfer(schedule, true),
   getFile: transfer(schedule, false),
   close,

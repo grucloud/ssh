@@ -165,8 +165,11 @@ const openFile = ({ ch, files, state, id, r }) =>
     () => files.has(state.path),
     switchCase(
       Boolean,
-      () => ch.write({ kind: 102, fields: [id, encodeSshString("file")] }),
-      () => status({ context: { ch, id }, code: 2 })
+      pipe(
+        () => ({ kind: 102, fields: [id, encodeSshString("file")] }),
+        ch.write
+      ),
+      pipe(() => ({ context: { ch, id }, code: 2 }), status)
     )
   );
 
@@ -177,8 +180,11 @@ const readFile = ({ data, start, r, ch, id }) =>
     (length) => data.subarray(start, start + length),
     switchCase(
       size,
-      (chunk) => ch.write({ kind: 103, fields: [id, encodeSshString(chunk)] }),
-      () => status({ context: { ch, id }, code: 1 })
+      pipe(
+        (chunk) => ({ kind: 103, fields: [id, encodeSshString(chunk)] }),
+        ch.write
+      ),
+      pipe(() => ({ context: { ch, id }, code: 1 }), status)
     )
   );
 
@@ -213,7 +219,7 @@ const handle = (ch, files, state) => (r) =>
       eq(get("r.type"), 3),
       openFile,
       eq(get("r.type"), 4),
-      (ctx) => status({ context: ctx, code: 0 }),
+      pipe(all({ context: identity, code: 0 }), status),
       io
     )
   );
@@ -225,7 +231,7 @@ const serveFiles = ({ ch, request }) =>
     switchCase(
       Boolean,
       pipe(request, () => ({ ch, request }), serveFiles),
-      () => ch.send({ kind: 97 })
+      pipe(() => ({ kind: 97 }), ch.send)
     )
   );
 
@@ -281,8 +287,11 @@ const respond = ({ ch, options }) =>
     tap(pipe(() => ({ kind: 99 }), ch.send)),
     switchCase(
       eq(get("kind"), "exec"),
-      ({ value }) => execute({ ch, exec: options.exec, command: value }),
-      () => sftp({ ch, files: options.files })
+      pipe(
+        ({ value }) => ({ ch, exec: options.exec, command: value }),
+        execute
+      ),
+      pipe(() => ({ ch, files: options.files }), sftp)
     )
   );
 

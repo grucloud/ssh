@@ -283,7 +283,7 @@ const negotiate = pipe(
 export const handshake = pipe(
   assign({
     server: pipe(get("options.hostKey"), Boolean),
-    keys: () => generate("x25519"),
+    keys: pipe(() => "x25519", generate),
     versions: pipe(get("wire"), callProp("identify")),
   }),
   negotiate
