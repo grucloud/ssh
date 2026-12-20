@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
-import { pipe, tap, tryCatch, callProp, get, omit, set } from "riocuru";
+import { append, pipe, tap, tryCatch, callProp, get, omit, set } from "riocuru";
 import { client } from "@grucloud/ssh";
 import { testServer } from "@grucloud/ssh/test-server";
 import {
@@ -75,21 +75,19 @@ const verify = pipe(
   )
 );
 
-const run = pipe(
-  (dir) => dir + "/agent",
-  (path) =>
-    pipe("ed25519", generate, (keys) =>
-      pipe(
-        () => mockAgent(keys, path),
-        using(
-          pipe(
-            () => ({ authorizedKey: keys.publicKey }),
-            testServer,
-            using(pipe(set("options.agent", path), verify))
-          )
+const run = pipe(append("/agent"), (path) =>
+  pipe("ed25519", generate, (keys) =>
+    pipe(
+      () => mockAgent(keys, path),
+      using(
+        pipe(
+          () => ({ authorizedKey: keys.publicKey }),
+          testServer,
+          using(pipe(set("options.agent", path), verify))
         )
-      )()
-    )
+      )
+    )()
+  )
 );
 
 test(

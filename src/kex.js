@@ -24,6 +24,7 @@ const extractPublicKeyBytes = (key) =>
   key.export({ format: "der", type: "spki" }).subarray(-32);
 import {
   pipe,
+  prepend,
   switchCase,
   when,
   tap,
@@ -86,7 +87,7 @@ export const fingerprint = pipe(
   hash,
   callProp("toString", "base64"),
   callProp("replace", /=+$/, ""),
-  (value) => "SHA256:" + value
+  prepend("SHA256:")
 );
 
 const proposal = pipe(switchCase(Boolean, "s", "c"), (role) =>
