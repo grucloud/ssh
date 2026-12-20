@@ -27,13 +27,13 @@ const schedule =
         task: pipe(
           state,
           get("tail"),
-          tryCatch(() => runChannel(wire, ...args), report)
+          tryCatch(() => runChannel(wire, ...args), report),
         ),
       }),
       tap(({ task }) => {
         queue.tail = tryCatch(() => task, noop)();
       }),
-      get("task")
+      get("task"),
     );
 const transfer =
   (run, upload) =>
@@ -49,7 +49,7 @@ const session = pipe(assign({ schedule }), ({ schedule, close }) => ({
 const report = ({ onError }, context) =>
   pipe(
     tap((error) => onError?.({ ...context, error })),
-    (error) => Promise.reject(error)
+    (error) => Promise.reject(error),
   );
 const closer = pipe(
   (socket) => ({
@@ -58,7 +58,7 @@ const closer = pipe(
   }),
   ({ socket, closed }) =>
     () =>
-      pipe(socket, callProp("destroy"), () => closed)
+      pipe(socket, callProp("destroy"), () => closed),
 );
 const start =
   ({ context, options, report }) =>
@@ -68,7 +68,7 @@ const start =
       tap((s) => {
         s.setNoDelay();
         s.setTimeout(options.timeout ?? 30000, () =>
-          s.destroy(new Error("SSH timeout"))
+          s.destroy(new Error("SSH timeout")),
         );
         s.on("error", noop);
         s.once("close", () => options.onClose?.(context));
@@ -86,19 +86,19 @@ const start =
             tap(() => options.onHandshake?.(context)),
             (id) => authenticate(wire, id, { ...options, ...context }),
             () => ({ wire, close, report }),
-            session
+            session,
           ),
-          pipe(tap(close), report)
-        )()
+          pipe(tap(close), report),
+        )(),
     );
 const open = (state) =>
   pipe(
     Promise.resolve(),
     tryCatch(
       () => connect({ host: state.context.hostname, port: state.context.port }),
-      state.report
+      state.report,
     ),
-    start(state)
+    start(state),
   );
 export const client = pipe(
   all({
@@ -110,6 +110,6 @@ export const client = pipe(
     }),
   }),
   assign({ report: ({ options, context }) => report(options, context) }),
-  open
+  open,
 );
 export const clientSFTP = client;

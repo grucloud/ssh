@@ -14,19 +14,22 @@ that returns true only for a trusted key. The client rejects unknown keys before
 import { clientSFTP } from "@grucloud/ssh";
 import { pipe, callProp, tryCatch } from "riocuru";
 
-const upload = ({ from, to, ...options }) =>
+const upload = (options) => ({ from, to }) =>
   pipe(
     options,
     clientSFTP,
     tryCatch(callProp("putFile", { from, to }), undefined, callProp("close"))
   );
 
-await upload({
+const uploadToServer = upload({
   hostname: "files.example.org",
   port: 22,
   username: "deploy",
   hostFingerprint: process.env.SSH_HOST_FINGERPRINT,
   agent: process.env.SSH_AUTH_SOCK,
+});
+
+await uploadToServer({
   from: "./app",
   to: "/tmp/app",
 });
