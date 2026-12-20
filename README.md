@@ -68,12 +68,27 @@ and port. The socket inactivity timeout defaults to 30000 ms.
 
 The supported subset is SSH-2 with curve25519-sha256, ssh-ed25519,
 aes128-gcm@openssh.com and SFTP v3. There is no rekeying, interactive shell,
-forwarding or known_hosts parser. Use short sessions. The implementation has
-only been tested against the included JavaScript fixtures and has not been
-independently audited.
+forwarding or known_hosts parser. Use short sessions. The implementation has been tested
+against both the included JavaScript fixtures and Debian OpenSSH on Lima.
+It has not been independently audited.
 
 ## Development
 
 Run `npm ci`, then `npm run check` for the recommended eslint-plugin-riocuru
 rules and Node tests. Run `npm run test:bun` with Bun on PATH.
 `npm run format` uses Prettier 2.8.8.
+
+### Debian integration tests
+
+With a Lima instance named `debian` running, use `npm run test:lima` on Node
+or `bun test ./integration/debian.test.js` on Bun. The default suites do not
+require a VM.
+
+The tests read Lima's generated SSH configuration and pinned Ed25519 host key
+from `$LIMA_HOME/debian` (default `~/.lima/debian`). They import Lima's
+unencrypted Ed25519 identity from `$LIMA_HOME/_config/user` in memory.
+The JavaScript client connects directly to the loopback port.
+
+The SSH test checks output, exit status and connection reuse after a failed
+command. The SFTP test compares the uploaded and downloaded bytes and removes
+its temporary files on both machines.

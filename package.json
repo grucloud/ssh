@@ -15,9 +15,10 @@
     "test": "node --test test/*.test.js",
     "test:bun": "bun test ./test/",
     "lint": "eslint . --max-warnings 0",
-    "format": "prettier --write src test *.js",
+    "format": "prettier --write src test integration *.js",
     "check": "npm run lint && npm test",
-    "prepack": "npm run check"
+    "prepack": "npm run check",
+    "test:lima": "node --test integration/debian.test.js"
   },
   "peerDependencies": {
     "riocuru": "^0.7.0"
