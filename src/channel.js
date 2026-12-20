@@ -29,10 +29,15 @@ import {
 } from "riocuru";
 
 export const type = (n) => eq(get("type"), n);
+
 const skipRequestName = callProp("readSshString");
+
 const skipExtendedDataType = callProp("readUint32");
+
 const skipInitialWindow = callProp("readUint32");
+
 const skipWantReply = callProp("readByte");
+
 const globalRequest = (wire) =>
   pipe(
     tap(skipRequestName),
@@ -40,18 +45,23 @@ const globalRequest = (wire) =>
     when(Boolean, () => wire.send(encodeByte(82))),
     () => incoming(wire)
   );
+
 export const incoming = (wire) =>
   pipe(wire, callProp("receive"), when(type(80), globalRequest(wire)));
+
 export const limits = concatBytes(encodeUint32(2097152), encodeUint32(32768));
+
 const sender =
   (wire, peer) =>
   (kind, ...fields) =>
     wire.send(encodeByte(kind), encodeUint32(peer), ...fields);
+
 const data = (send) =>
   pipe(
     assign({ chunk: callProp("readSshString") }),
     tap((r) => send(93, encodeUint32(r.chunk.length)))
   );
+
 const next = ({ wire, local, send }) =>
   pipe(
     wire,
@@ -67,6 +77,7 @@ const next = ({ wire, local, send }) =>
       identity
     )
   );
+
 const readChunk = pipe(
   next,
   switchCase(
@@ -78,8 +89,10 @@ const readChunk = pipe(
     )
   )
 );
+
 const packets = (read) => () =>
   pipe(4, read, when(Boolean, pipe(callProp("readUInt32BE"), read, message)));
+
 const writer =
   ({ send }) =>
   (kind, ...fields) =>
@@ -87,6 +100,7 @@ const writer =
       94,
       encodeSshString(encodeSshString(concatBytes(encodeByte(kind), ...fields)))
     );
+
 export const channel = (wire, peer, local) =>
   pipe(
     { wire, peer, local },
@@ -105,7 +119,9 @@ const drain = (ch) =>
     callProp("next"),
     switchCase(type(97), noop, () => drain(ch))
   );
+
 const endSftp = (ch) => pipe(ch, callProp("send", 97), () => drain(ch));
+
 const requestChannel = (kind, value, task) => (ch) =>
   pipe(
     () =>
@@ -119,6 +135,7 @@ const requestChannel = (kind, value, task) => (ch) =>
       tryCatch((channel) => transfer(channel, task), undefined, endSftp)
     )
   )();
+
 const openChannel = (wire) =>
   pipe(
     tap((r) => {
@@ -137,6 +154,7 @@ const openChannel = (wire) =>
         (peer) => channel(wire, peer, 0)
       )
   );
+
 export const runChannel = (wire, kind, value, task) =>
   pipe(
     () =>
@@ -152,6 +170,7 @@ export const runChannel = (wire, kind, value, task) =>
   )();
 
 const output = pipe(Buffer.concat, callProp("toString"));
+
 const finish = pipe(
   assign({
     stdout: pipe(get("stdout"), output),
@@ -161,11 +180,13 @@ const finish = pipe(
     Promise.reject(Object.assign(new Error("Command failed: " + r.stderr), r))
   )
 );
+
 const exitStatus = (state) => (r) => {
   assert.equal(readSshText(r), "exit-status");
   skipWantReply(r);
   state.code = r.readUint32();
 };
+
 const collect = (ch, state) =>
   pipe(
     ch,
@@ -191,6 +212,7 @@ const collect = (ch, state) =>
       )
     )
   );
+
 const command = (ch) =>
   pipe(ch, callProp("send", 96), () => collect(ch, { stdout: [], stderr: [] }));
 
@@ -206,6 +228,7 @@ const status = (r) =>
       () => fail("SFTP: " + readSshText(r))
     )
   );
+
 const requests =
   (ch, state = { id: 0 }) =>
   (kind, expected, ...fields) =>
@@ -220,6 +243,7 @@ const requests =
       when(type(101), status),
       tap((r) => assert.equal(r?.type ?? 103, expected))
     );
+
 const put = ({ local, buf, request, handle, offset }) =>
   pipe(
     () => local.read(buf, 0, buf.length, null),
@@ -228,6 +252,7 @@ const put = ({ local, buf, request, handle, offset }) =>
       request(6, 101, handle, offset, encodeSshString(buf.subarray(0, n)))
     )
   )();
+
 const download = ({ local, buf, request, handle, offset }) =>
   pipe(
     () => request(5, 103, handle, offset, encodeUint32(buf.length)),
@@ -241,6 +266,7 @@ const download = ({ local, buf, request, handle, offset }) =>
       0
     )
   )();
+
 const copy = (state) =>
   pipe(
     state,
@@ -257,12 +283,14 @@ const copy = (state) =>
       () => ({ bytes: state.bytes })
     )
   );
+
 const copyFile = (request, local, handle, upload) =>
   pipe(
     { request, local, handle, upload, bytes: 0 },
     assign({ buf: () => Buffer.alloc(16384), offset: () => Buffer.alloc(8) }),
     copy
   );
+
 const remote = (request, path, flags, run) =>
   pipe(
     path,
@@ -272,8 +300,10 @@ const remote = (request, path, flags, run) =>
     encodeSshString,
     tryCatch(run, undefined, (handle) => request(4, 101, handle))
   );
+
 const local = (path, mode, run) =>
   pipe(() => open(path, mode), tryCatch(run, undefined, callProp("close")))();
+
 const transfer = (ch, { from, to, upload }) =>
   pipe(
     () => ch.write(1, encodeUint32(3)),

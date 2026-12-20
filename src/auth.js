@@ -38,12 +38,15 @@ const agentRequest =
       read,
       createSshReader
     );
+
 const skipComment = (list) => () => list.readSshString();
+
 const agentIdentity = (list) =>
   pipe(list, callProp("readSshString"), tap(skipComment(list)), (key) => ({
     key,
     algorithm: pipe(key, createSshReader, readSshText),
   }));
+
 const agentKeys = pipe(
   tap((list) => assert.equal(list.readByte(), 12)),
   (list) =>
@@ -52,6 +55,7 @@ const agentKeys = pipe(
     ),
   filter(eq(get("algorithm"), "ssh-ed25519"))
 );
+
 const signWithAgent = (request, key) =>
   pipe(
     encodeSshString,
@@ -62,6 +66,7 @@ const signWithAgent = (request, key) =>
     ),
     callProp("readSshString")
   );
+
 const tryKeys = (request, login) =>
   switchCase(isEmpty, false, ([{ key }, ...rest]) =>
     pipe(
@@ -69,6 +74,7 @@ const tryKeys = (request, login) =>
       switchCase(Boolean, true, () => pipe(rest, tryKeys(request, login)))
     )()
   );
+
 const agentLogin = (path, login) =>
   pipe(
     path,
@@ -85,13 +91,16 @@ const agentLogin = (path, login) =>
   );
 
 const type = (n) => eq(get("type"), n);
+
 const attempt = ({ wire, prefix }, method, ...fields) =>
   wire.send(prefix, encodeSshString(method), ...fields);
+
 const passwordLogin = (state, ...fields) =>
   pipe(
     () => attempt(state, "password", ...fields),
     () => response(state, "password")
   )();
+
 const change = (state, method) =>
   pipe(
     tap(() => {
@@ -108,6 +117,7 @@ const change = (state, method) =>
         encodeSshString(next)
       )
   );
+
 const response = (state, method) =>
   pipe(
     state,
@@ -129,6 +139,7 @@ const response = (state, method) =>
       () => fail("Unexpected authentication response")
     )
   );
+
 const signedRequest =
   ({ id, prefix }, sign) =>
   (fields) =>
@@ -140,6 +151,7 @@ const signedRequest =
       sign,
       (sig) => concatBytes(fields, encodeSshString(sig))
     );
+
 const publicAuth = (state) => (key, sign) =>
   pipe(
     key,
@@ -150,6 +162,7 @@ const publicAuth = (state) => (key, sign) =>
     (request) => attempt(state, "publickey", request),
     () => response(state, "publickey")
   );
+
 const login = ({ wire, options, loginKey, ...rest }) =>
   pipe(
     5,
@@ -185,6 +198,7 @@ const login = ({ wire, options, loginKey, ...rest }) =>
     ),
     switchCase(Boolean, true, () => fail("SSH authentication failed"))
   );
+
 export const authenticate = (wire, id, options) =>
   pipe(
     { wire, id, options },

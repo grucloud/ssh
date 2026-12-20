@@ -4,20 +4,22 @@ Experimental ESM SSH client and loopback test server for Node.js and Bun.
 Riocuru is the only peer dependency. All transport, encryption, file I/O and
 agent communication use runtime APIs. No SSH executables are required.
 
-## Upload a file
+## Examples
 
 Obtain the server's Ed25519 SHA256 fingerprint from a trusted source before connecting.
 Supply it as `hostFingerprint` or provide an asynchronous `verifyHost(fingerprint)`
 that returns true only for a trusted key. The client rejects unknown keys before authentication.
 
+### Upload a file with `putFile`
+
 ```js
-import { clientSFTP } from "@grucloud/ssh";
+import { client } from "@grucloud/ssh";
 import { pipe, callProp, tryCatch } from "riocuru";
 
 const upload = (options) => ({ from, to }) =>
   pipe(
     options,
-    clientSFTP,
+    client,
     tryCatch(callProp("putFile", { from, to }), undefined, callProp("close"))
   );
 
@@ -29,10 +31,33 @@ const uploadToServer = upload({
   agent: process.env.SSH_AUTH_SOCK,
 });
 
-await uploadToServer({
-  from: "./app",
-  to: "/tmp/app",
+const { bytes } = await uploadToServer({ from: "./app", to: "/tmp/app" });
+console.log(bytes);
+```
+
+### Run a command with `exec`
+
+```js
+import { client } from "@grucloud/ssh";
+import { pipe, callProp, tryCatch } from "riocuru";
+
+const execute = (options) => (command) =>
+  pipe(
+    options,
+    client,
+    tryCatch(callProp("exec", command), undefined, callProp("close"))
+  );
+
+const executeOnServer = execute({
+  hostname: "files.example.org",
+  port: 22,
+  username: "deploy",
+  hostFingerprint: process.env.SSH_HOST_FINGERPRINT,
+  agent: process.env.SSH_AUTH_SOCK,
 });
+
+const { stdout } = await executeOnServer("uname -s");
+console.log(stdout);
 ```
 
 ## Run locally
@@ -53,7 +78,7 @@ simulate responses. It never invokes a shell.
 
 ## API
 
-Both client exports return the same Promise-based session. Requests run in order.
+`await client(options)` opens one session for commands and SFTP transfers. Requests run in order.
 
 - `exec(command)` returns `{ stdout, stderr, code }` and rejects on nonzero exit.
 - `putFile({ from, to })` uploads and `getFile({ from, to })` downloads.

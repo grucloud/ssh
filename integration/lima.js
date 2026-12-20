@@ -8,13 +8,16 @@ import { createSshReader, readSshText } from "../src/wire.js";
 import { fingerprint } from "../src/kex.js";
 
 const home = process.env.LIMA_HOME ?? join(homedir(), ".lima");
+
 const limaFile = (path) => readFile(join(home, path), "utf8");
+
 const setting = (name) =>
   pipe(
     callProp("match", new RegExp("^\\s*" + name + "\\s+(\\S+)", "mi")),
     get(1),
     tap((value) => assert(value, "Missing Lima setting " + name))
   );
+
 const connection = pipe(
   () => limaFile("debian/ssh.config"),
   all({
@@ -26,7 +29,9 @@ const connection = pipe(
     port: pipe(setting("Port"), Number),
   })
 );
+
 const decodeBase64 = (value) => Buffer.from(value, "base64");
+
 const hostFingerprint = pipe(
   () => limaFile("debian/ssh.known_hosts"),
   callProp("match", /^lima-debian(?:,\S+)?\s+ssh-ed25519\s+(\S+)/m),
@@ -58,6 +63,7 @@ const readKeyBlock = pipe(
   callProp("readSshString"),
   createSshReader
 );
+
 const keyMaterial = pipe(
   tap((reader) => {
     assert.equal(reader.readUint32(), reader.readUint32());
@@ -83,6 +89,7 @@ const keyMaterial = pipe(
   createPrivateKey,
   (privateKey) => ({ privateKey, publicKey: createPublicKey(privateKey) })
 );
+
 const identity = pipe(
   () => limaFile("_config/user"),
   callProp("replace", /-----[^-]+-----/g, ""),
@@ -90,6 +97,7 @@ const identity = pipe(
   readKeyBlock,
   keyMaterial
 );
+
 export const limaOptions = pipe(
   connection,
   assign({ hostFingerprint, identity, timeout: 10000 })

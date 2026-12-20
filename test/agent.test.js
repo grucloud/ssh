@@ -17,8 +17,10 @@ import {
 import { encodePublicKey, generate, signature } from "../src/kex.js";
 
 const using = (fn) => tryCatch(fn, undefined, callProp("close"));
+
 const request = (read) =>
   pipe(() => 4, read, callProp("readUInt32BE"), read, createSshReader);
+
 const list = (socket, key) => (r) => {
   assert.equal(r.readByte(), 11);
   socket.write(
@@ -34,6 +36,7 @@ const list = (socket, key) => (r) => {
     )
   );
 };
+
 const sign = (socket, key, privateKey) => (r) => {
   assert.equal(r.readByte(), 13);
   assert.deepEqual(r.readSshString(), key);
@@ -46,10 +49,12 @@ const sign = (socket, key, privateKey) => (r) => {
     )
   );
 };
+
 const accept = (key, privateKey) => (socket) =>
   pipe(socket, stream, request, (read) =>
     pipe(read, list(socket, key), read, sign(socket, key, privateKey))()
   );
+
 const mockAgent = (keys, path) =>
   pipe(
     keys,
@@ -60,6 +65,7 @@ const mockAgent = (keys, path) =>
     tap(callProp("listen", path)),
     tap((agent) => once(agent, "listening"))
   );
+
 const verify = pipe(
   get("options"),
   omit(["password"]),
@@ -68,6 +74,7 @@ const verify = pipe(
     pipe(callProp("exec", "ok"), (result) => assert.equal(result.stdout, "ok"))
   )
 );
+
 const run = pipe(
   (dir) => dir + "/agent",
   (path) =>
@@ -84,6 +91,7 @@ const run = pipe(
       )()
     )
 );
+
 test(
   "agent skips the first identity and its comment before Ed25519 signing",
   pipe(

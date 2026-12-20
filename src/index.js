@@ -35,10 +35,12 @@ const schedule =
       }),
       get("task"),
     );
+
 const transfer =
   (run, upload) =>
   ({ from, to }) =>
     run("subsystem", "sftp", { from, to, upload });
+
 const session = pipe(assign({ schedule }), ({ schedule, close }) => ({
   exec: (command) => schedule("exec", command),
   putFile: transfer(schedule, true),
@@ -46,11 +48,13 @@ const session = pipe(assign({ schedule }), ({ schedule, close }) => ({
   close,
   [Symbol.asyncDispose]: close,
 }));
+
 const report = ({ onError }, context) =>
   pipe(
     tap((error) => onError?.({ ...context, error })),
     (error) => Promise.reject(error),
   );
+
 const closer = pipe(
   (socket) => ({
     socket,
@@ -60,6 +64,7 @@ const closer = pipe(
     () =>
       pipe(socket, callProp("destroy"), () => closed),
 );
+
 const start =
   ({ context, options, report }) =>
   (socket) =>
@@ -91,6 +96,7 @@ const start =
           pipe(tap(close), report),
         )(),
     );
+
 const open = (state) =>
   pipe(
     Promise.resolve(),
@@ -100,6 +106,7 @@ const open = (state) =>
     ),
     start(state),
   );
+
 export const client = pipe(
   all({
     options: identity,
@@ -112,4 +119,3 @@ export const client = pipe(
   assign({ report: ({ options, context }) => report(options, context) }),
   open,
 );
-export const clientSFTP = client;

@@ -19,16 +19,22 @@ import {
 } from "riocuru";
 
 export const concatBytes = (...parts) => Buffer.concat(parts);
+
 export const encodeByte = (n) => Buffer.from([n]);
+
 export const encodeUint32 = (n) =>
   pipe(4, Buffer.alloc, tap(callProp("writeUInt32BE", n)));
+
 const prependByteLength = (bytes) =>
   concatBytes(encodeUint32(bytes.length), bytes);
+
 export const encodeSshString = pipe(Buffer.from, prependByteLength);
+
 export const readSshText = pipe(
   callProp("readSshString"),
   callProp("toString")
 );
+
 const readPacketBytes = (data, cursor) => (length) =>
   pipe(
     cursor,
@@ -50,16 +56,19 @@ const packetReader = (data, cursor, readBytes) => ({
   readUint32: () => pipe(4, readBytes, callProp("readUInt32BE")),
   readSshString: () => pipe(4, readBytes, callProp("readUInt32BE"), readBytes),
 });
+
 export const createSshReader = (data) =>
   pipe({ offset: 0 }, (cursor) =>
     packetReader(data, cursor, readPacketBytes(data, cursor))
   );
+
 export const message = pipe(
   createSshReader,
   tap((r) => {
     r.type = r.readByte();
   })
 );
+
 export const fail = (message) => Promise.reject(new Error(message));
 
 // The TCP stream and SFTP channel both deliver arbitrarily fragmented frames.
@@ -70,6 +79,7 @@ const consume = (state, n) =>
     }),
     callProp("subarray", 0, n)
   );
+
 const refill = (state, n) =>
   pipe(
     state.next,
@@ -84,6 +94,7 @@ const refill = (state, n) =>
       )
     )
   );
+
 const readBytes = (state, n) =>
   pipe(
     n,
@@ -91,17 +102,20 @@ const readBytes = (state, n) =>
     () => state.buffer,
     switchCase(lt(size, n), refill(state, n), consume(state, n))
   );
+
 export const buffered = (next, limit) =>
   pipe(
     { next, limit },
     assign({ buffer: () => Buffer.alloc(0) }),
     (state) => (n) => readBytes(state, n)
   );
+
 const chunks = (iterator) =>
   pipe(
     () => iterator.next(),
     switchCase(get("done"), () => fail("Connection closed"), get("value"))
   );
+
 export const stream = (socket) =>
   buffered(chunks(socket[Symbol.asyncIterator]()), 35000);
 
@@ -114,12 +128,14 @@ const cipher = (create, { key, iv }, header) =>
       ctx.setAAD(header);
     })
   );
+
 const encrypt = (data, header) =>
   pipe(
     (k) => cipher(createCipheriv, k, header),
     (ctx) =>
       concatBytes(header, ctx.update(data), ctx.final(), ctx.getAuthTag())
   );
+
 const frame = (data, tx) =>
   pipe(data, size, encodeUint32, (header) =>
     pipe(
@@ -129,8 +145,10 @@ const frame = (data, tx) =>
       )
     )
   );
+
 const padding = (length, block) =>
   4 + ((block - ((length + 5) % block)) % block);
+
 const encode = (payload, tx) =>
   pipe(
     payload,
@@ -143,6 +161,7 @@ const encode = (payload, tx) =>
     (pad) => concatBytes(encodeByte(pad), payload, randomBytes(pad)),
     (data) => frame(data, tx)
   );
+
 const decode = pipe(
   tap((data) => {
     assert(data[0] >= 4);
@@ -162,6 +181,7 @@ const send =
       (frame) => socket.write(frame),
       switchCase(Boolean, noop, () => once(socket, "drain"))
     );
+
 const decrypt =
   ({ keys, read }, header) =>
   (data) =>
@@ -174,6 +194,7 @@ const decrypt =
         (ctx) => concatBytes(ctx.update(data), ctx.final())
       )
     );
+
 const unpack = (state) => (header) =>
   pipe(
     header,
@@ -181,8 +202,11 @@ const unpack = (state) => (header) =>
     state.read,
     when(() => Boolean(state.keys.rx), decrypt(state, header))
   );
+
 const skipDisconnectReasonCode = callProp("readUint32");
+
 const disconnect = pipe(tap(skipDisconnectReasonCode), readSshText, fail);
+
 const receive = (state) =>
   pipe(
     4,
@@ -197,12 +221,14 @@ const receive = (state) =>
       identity
     )
   );
+
 const expect = (state) => (type) =>
   pipe(
     state,
     receive,
     tap((r) => assert.equal(r.type, type, "Unexpected SSH message " + r.type))
   );
+
 const line = (read, prefix) =>
   pipe(
     prefix,
@@ -216,6 +242,7 @@ const line = (read, prefix) =>
       (c) => line(read, prefix + c)
     )
   );
+
 const version = (read, n) =>
   pipe(
     n,
@@ -225,6 +252,7 @@ const version = (read, n) =>
       version(read, n + 1)
     )
   );
+
 const identify =
   ({ socket, read }) =>
   () =>
@@ -238,12 +266,14 @@ const identify =
           (remote) => [encodeSshString(local), remote]
         )
     );
+
 const activate =
   ({ keys }) =>
   (tx, rx) => {
     keys.tx = tx;
     keys.rx = rx;
   };
+
 export const transport = pipe(
   (socket) => ({ socket, read: stream(socket), keys: {} }),
   all({

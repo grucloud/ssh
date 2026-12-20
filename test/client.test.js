@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
-import { client, clientSFTP } from "@grucloud/ssh";
+import { client } from "@grucloud/ssh";
 import { testServer } from "@grucloud/ssh/test-server";
 import {
   pipe,
@@ -17,11 +17,13 @@ import {
 } from "riocuru";
 
 export const using = (run) => tryCatch(run, undefined, callProp("close"));
+
 const fixture = (name, run, config = {}) =>
   test(
     name,
     pipe(() => config, testServer, using(run))
   );
+
 fixture(
   "exec queues channels",
   pipe(
@@ -35,15 +37,18 @@ fixture(
     )
   )
 );
+
 fixture("reject wrong host key", ({ options }) =>
   assert.rejects(client({ ...options, hostFingerprint: "wrong" }), /Untrusted/)
 );
+
 fixture("reject wrong credentials", ({ options }) =>
   assert.rejects(
     client({ ...options, password: "wrong" }),
     /authentication failed/
   )
 );
+
 fixture(
   "nonzero status",
   pipe(
@@ -53,6 +58,7 @@ fixture(
   ),
   { exec: () => ({ code: 7, stderr: "bad" }) }
 );
+
 fixture(
   "password change and banner",
   ({ options }, events = []) =>
@@ -71,6 +77,7 @@ fixture(
     ),
   { changePassword: (value) => Object.is(value, "changed") }
 );
+
 const roundtrip = ({ options, files }, data, path) =>
   pipe(
     (dir) => ({ from: dir + "/source", to: dir + "/target" }),
@@ -78,19 +85,28 @@ const roundtrip = ({ options, files }, data, path) =>
       pipe(
         () => writeFile(from, data),
         () => options,
-        clientSFTP,
-        using(callProp("putFile", { from, to: path })),
-        tap((result) => {
-          assert.equal(result.bytes, data.length);
-          assert.deepEqual(files.get(path), data);
-        }),
-        () => options,
-        clientSFTP,
-        using(callProp("getFile", { from: path, to })),
+        client,
+        using(
+          pipe(
+            tap(
+              pipe(callProp("putFile", { from, to: path }), (result) => {
+                assert.equal(result.bytes, data.length);
+                assert.deepEqual(files.get(path), data);
+              })
+            ),
+            tap(
+              pipe(callProp("exec", "hello"), get("stdout"), (stdout) =>
+                assert.equal(stdout, "hello")
+              )
+            ),
+            callProp("getFile", { from: path, to })
+          )
+        ),
         () => readFile(to),
         (result) => assert.deepEqual(result, data)
       )()
   );
+
 fixture("binary SFTP with spaces and multiple chunks", (server) =>
   pipe(
     "/tmp/gru-test-",
@@ -102,16 +118,18 @@ fixture("binary SFTP with spaces and multiple chunks", (server) =>
     )
   )
 );
+
 fixture(
   "missing remote file",
   pipe(
     get("options"),
-    clientSFTP,
+    client,
     using((c) =>
       assert.rejects(c.getFile({ from: "missing", to: "unused" }), /File error/)
     )
   )
 );
+
 test(
   "connection refused reports the socket error",
   pipe(
@@ -128,6 +146,7 @@ test(
       )
   )
 );
+
 fixture("verifyHost and onClose", ({ options }, events = []) =>
   pipe(
     options,

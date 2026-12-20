@@ -19,6 +19,7 @@ import {
 const kex = "curve25519-sha256",
   algo = "ssh-ed25519",
   cipher = "aes128-gcm@openssh.com";
+
 const extractPublicKeyBytes = (key) =>
   key.export({ format: "der", type: "spki" }).subarray(-32);
 import {
@@ -37,7 +38,9 @@ import {
   eq,
 } from "riocuru";
 import { promisify } from "node:util";
+
 export const generate = promisify(generateKeyPair);
+
 const publicKey = (bytes, type) =>
   pipe(
     bytes,
@@ -52,33 +55,40 @@ const publicKey = (bytes, type) =>
     }),
     createPublicKey
   );
+
 export const encodePublicKey = (key) =>
   concatBytes(
     encodeSshString(algo),
     encodeSshString(extractPublicKeyBytes(key))
   );
+
 export const signature = (key, data) =>
   concatBytes(encodeSshString(algo), encodeSshString(sign(null, data, key)));
+
 const ed25519 = pipe(
   createSshReader,
   tap((r) => assert.equal(readSshText(r), algo)),
   callProp("readSshString")
 );
+
 export const check = (key, data, sig) =>
   assert(
     verify(null, data, publicKey(ed25519(key), "70"), ed25519(sig)),
     "Invalid signature"
   );
+
 const hash = (...args) =>
   createHash("sha256")
     .update(concatBytes(...args))
     .digest();
+
 export const fingerprint = pipe(
   hash,
   callProp("toString", "base64"),
   callProp("replace", /=+$/, ""),
   (value) => "SHA256:" + value
 );
+
 const proposal = pipe(switchCase(Boolean, "s", "c"), (role) =>
   concatBytes(
     encodeByte(20),
@@ -96,6 +106,7 @@ const proposal = pipe(switchCase(Boolean, "s", "c"), (role) =>
     Buffer.alloc(5)
   )
 );
+
 const encodePositiveMpint = pipe(
   (bytes) =>
     pipe(
@@ -107,6 +118,7 @@ const encodePositiveMpint = pipe(
   when(gte(first, 128), (v) => concatBytes(encodeByte(0), v)),
   encodeSshString
 );
+
 const readList = (remote) => (name) =>
   pipe(
     remote,
@@ -116,15 +128,19 @@ const readList = (remote) => (name) =>
       assert(list.includes(name), "Unsupported SSH algorithm: " + name)
     )
   );
+
 const skipCookie = callProp("readBytes", 16);
+
 const skipMacLists = (remote) => {
   remote.readSshString();
   remote.readSshString();
 };
+
 const skipLanguageLists = (remote) => {
   remote.readSshString();
   remote.readSshString();
 };
+
 const validate = (remote) => {
   skipCookie(remote);
   pipe([kex, algo, cipher, cipher], forEach(readList(remote)));
@@ -133,6 +149,7 @@ const validate = (remote) => {
   skipLanguageLists(remote);
   assert.equal(remote.readByte(), 0, "Guessed key exchange unsupported");
 };
+
 const ordered = (server, a, b) =>
   pipe(
     server,
@@ -142,6 +159,7 @@ const ordered = (server, a, b) =>
       () => concatBytes(a, b)
     )
   );
+
 const derive = ({ secret, id }, letter, length) =>
   pipe(
     letter,
@@ -149,10 +167,12 @@ const derive = ({ secret, id }, letter, length) =>
     (label) => hash(secret, id, label, id),
     callProp("subarray", 0, length)
   );
+
 const direction = (iv, key) => (state) => ({
   iv: derive(state, iv, 12),
   key: derive(state, key, 16),
 });
+
 const activate = pipe(
   assign({ clientKeys: direction("A", "C"), serverKeys: direction("B", "D") }),
   tap(
@@ -164,6 +184,7 @@ const activate = pipe(
   ),
   get("id")
 );
+
 const verifyServer = ({ host, id, response, options }) =>
   pipe(
     host,
@@ -172,6 +193,7 @@ const verifyServer = ({ host, id, response, options }) =>
     options.verifyHost ?? eq(identity, options.hostFingerprint),
     (trusted) => assert.equal(trusted, true, "Untrusted SSH host key")
   );
+
 const reply = ({ wire, host, mine, id, options }) =>
   wire.send(
     encodeByte(31),
@@ -179,6 +201,7 @@ const reply = ({ wire, host, mine, id, options }) =>
     encodeSshString(mine),
     encodeSshString(signature(options.hostKey.privateKey, id))
   );
+
 const secret = pipe(
   ({ keys, peer }) => ({
     privateKey: keys.privateKey,
@@ -187,6 +210,7 @@ const secret = pipe(
   diffieHellman,
   encodePositiveMpint
 );
+
 const exchange = pipe(
   assign({
     host: switchCase(
@@ -211,6 +235,7 @@ const exchange = pipe(
   tap(({ wire }) => wire.expect(21)),
   activate
 );
+
 const negotiate = pipe(
   assign({
     local: pipe(get("server"), proposal),
@@ -235,6 +260,7 @@ const negotiate = pipe(
   }),
   exchange
 );
+
 export const handshake = (wire, options) =>
   pipe(
     { wire, options },

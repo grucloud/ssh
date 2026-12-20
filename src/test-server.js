@@ -60,6 +60,7 @@ const passwordAuth =
         )
       )
     );
+
 const keyAuth =
   ({ id, authorizedKey }) =>
   (r) =>
@@ -80,6 +81,7 @@ const keyAuth =
       (key) =>
         pipe(authorizedKey, encodePublicKey, (expected) => key.equals(expected))
     );
+
 const credentials = (state) => (r) =>
   pipe(
     r,
@@ -96,6 +98,7 @@ const credentials = (state) => (r) =>
       false
     )
   );
+
 const authenticate = (state) =>
   pipe(
     state,
@@ -118,6 +121,7 @@ const authenticate = (state) =>
       )
     )
   );
+
 const login = (wire, id, options) =>
   pipe(
     wire,
@@ -141,6 +145,7 @@ const status = ({ ch, id }, code) =>
     encodeSshString("File error"),
     encodeSshString("")
   );
+
 const openFile = ({ ch, files, state, id, r }) =>
   pipe(
     r,
@@ -156,6 +161,7 @@ const openFile = ({ ch, files, state, id, r }) =>
       () => status({ ch, id }, 2)
     )
   );
+
 const readFile = ({ data, start, r, ch, id }) =>
   pipe(
     r,
@@ -167,6 +173,7 @@ const readFile = ({ data, start, r, ch, id }) =>
       () => status({ ch, id }, 1)
     )
   );
+
 const writeFile = pipe(
   tap(({ start, data, files, state, r }) => {
     assert.equal(start, data.length);
@@ -174,6 +181,7 @@ const writeFile = pipe(
   }),
   (ctx) => status(ctx, 0)
 );
+
 const io = pipe(
   tap(({ r }) => assert.equal(readSshText(r), "file")),
   assign({
@@ -187,6 +195,7 @@ const io = pipe(
   }),
   switchCase(eq(get("r.type"), 5), readFile, writeFile)
 );
+
 const handle = (ch, files, state) => (r) =>
   pipe(
     { ch, files, state, r },
@@ -199,6 +208,7 @@ const handle = (ch, files, state) => (r) =>
       io
     )
   );
+
 const serveFiles = (ch, request) =>
   pipe(
     ch,
@@ -209,6 +219,7 @@ const serveFiles = (ch, request) =>
       () => ch.send(97)
     )
   );
+
 const sftp = (ch, files) =>
   pipe(
     ch,
@@ -216,6 +227,7 @@ const sftp = (ch, files) =>
     () => ch.write(2, encodeUint32(3)),
     () => serveFiles(ch, handle(ch, files, {}))
   );
+
 const execute = (ch, exec, command) =>
   pipe(command, exec, ({ stdout = "", stderr = "", code = 0 }) =>
     pipe(
@@ -233,6 +245,7 @@ const execute = (ch, exec, command) =>
       ch.next
     )()
   );
+
 const parseRequest = pipe(
   tap((msg) => assert.equal(msg.type, 98)),
   (msg) => ({
@@ -241,6 +254,7 @@ const parseRequest = pipe(
     value: readSshText(msg),
   })
 );
+
 const respond = (ch, options) =>
   pipe(
     parseRequest,
@@ -251,6 +265,7 @@ const respond = (ch, options) =>
       () => sftp(ch, options.files)
     )
   );
+
 const acceptChannel = (wire) =>
   pipe(
     tap((r) => {
@@ -260,6 +275,7 @@ const acceptChannel = (wire) =>
     callProp("readUint32"),
     (peer) => channel(wire, peer, 0)
   );
+
 const serve = (wire, options) =>
   pipe(wire, incoming, acceptChannel(wire), (ch) =>
     pipe(
@@ -269,6 +285,7 @@ const serve = (wire, options) =>
       () => serve(wire, options)
     )()
   );
+
 const accept =
   ({ clients, hostKey, options }) =>
   (socket) =>
@@ -293,6 +310,7 @@ const accept =
         }
       )
     );
+
 const stop =
   ({ clients, server }) =>
   () =>
@@ -305,6 +323,7 @@ const stop =
       }),
       get("done")
     );
+
 const describe = ({ options, hostname, server, hostKey, close }) => ({
   files: options.files,
   close,
@@ -317,6 +336,7 @@ const describe = ({ options, hostname, server, hostKey, close }) => ({
     hostFingerprint: fingerprint(encodePublicKey(hostKey.publicKey)),
   },
 });
+
 const listen = pipe(
   assign({ server: pipe(accept, createServer) }),
   tap(({ server, hostname }) => server.listen(0, hostname)),
@@ -324,6 +344,7 @@ const listen = pipe(
   assign({ close: stop }),
   describe
 );
+
 export const testServer = ({
   username = "test",
   password = randomBytes(24).toString("hex"),
