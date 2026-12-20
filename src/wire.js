@@ -117,11 +117,7 @@ export const buffered = pipe(
 const chunks = (iterator) =>
   pipe(
     () => iterator.next(),
-    switchCase(
-      get("done"),
-      pipe(() => "Connection closed", fail),
-      get("value")
-    )
+    switchCase(get("done"), () => fail("Connection closed"), get("value"))
   );
 
 export const stream = (socket) =>

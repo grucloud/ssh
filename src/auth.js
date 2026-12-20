@@ -148,7 +148,7 @@ const response = ({ state, method }) =>
       ),
       type(60),
       change({ state, method }),
-      pipe(() => "Unexpected authentication response", fail)
+      () => fail("Unexpected authentication response")
     )
   );
 
@@ -220,11 +220,7 @@ const login = ({ wire, options, loginKey, ...rest }) =>
       ),
       false
     ),
-    switchCase(
-      Boolean,
-      true,
-      pipe(() => "SSH authentication failed", fail)
-    )
+    switchCase(Boolean, true, () => fail("SSH authentication failed"))
   );
 
 export const authenticate = pipe(
