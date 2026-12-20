@@ -20,39 +20,39 @@ import { runChannel } from "./channel.js";
 // Keep one reader per connection. A failed operation must not poison the queue.
 const schedule =
   ({ wire, report }, queue = { tail: Promise.resolve() }) =>
-  (...args) =>
+  (request) =>
     pipe(
       queue,
       (state) => ({
         task: pipe(
           state,
           get("tail"),
-          tryCatch(() => runChannel(wire, ...args), report),
+          tryCatch(() => runChannel({ wire, ...request }), report)
         ),
       }),
       tap(({ task }) => {
         queue.tail = tryCatch(() => task, noop)();
       }),
-      get("task"),
+      get("task")
     );
 
 const transfer =
   (run, upload) =>
   ({ from, to }) =>
-    run("subsystem", "sftp", { from, to, upload });
+    run({ kind: "subsystem", value: "sftp", task: { from, to, upload } });
 
 const session = pipe(assign({ schedule }), ({ schedule, close }) => ({
-  exec: (command) => schedule("exec", command),
+  exec: (command) => schedule({ kind: "exec", value: command }),
   putFile: transfer(schedule, true),
   getFile: transfer(schedule, false),
   close,
   [Symbol.asyncDispose]: close,
 }));
 
-const report = ({ onError }, context) =>
+const report = ({ options: { onError }, context }) =>
   pipe(
     tap((error) => onError?.({ ...context, error })),
-    (error) => Promise.reject(error),
+    (error) => Promise.reject(error)
   );
 
 const closer = pipe(
@@ -62,7 +62,7 @@ const closer = pipe(
   }),
   ({ socket, closed }) =>
     () =>
-      pipe(socket, callProp("destroy"), () => closed),
+      pipe(socket, callProp("destroy"), () => closed)
 );
 
 const start =
@@ -73,7 +73,7 @@ const start =
       tap((s) => {
         s.setNoDelay();
         s.setTimeout(options.timeout ?? 30000, () =>
-          s.destroy(new Error("SSH timeout")),
+          s.destroy(new Error("SSH timeout"))
         );
         s.on("error", noop);
         s.once("close", () => options.onClose?.(context));
@@ -83,18 +83,22 @@ const start =
         tryCatch(
           pipe(
             () => once(socket, "connect"),
-            () =>
-              handshake(wire, {
+            () => ({
+              wire,
+              options: {
                 hostFingerprint: options.hostFingerprint,
                 verifyHost: options.verifyHost,
-              }),
+              },
+            }),
+            handshake,
             tap(() => options.onHandshake?.(context)),
-            (id) => authenticate(wire, id, { ...options, ...context }),
+            (id) => ({ wire, id, options: { ...options, ...context } }),
+            authenticate,
             () => ({ wire, close, report }),
-            session,
+            session
           ),
-          pipe(tap(close), report),
-        )(),
+          pipe(tap(close), report)
+        )()
     );
 
 const open = (state) =>
@@ -102,9 +106,9 @@ const open = (state) =>
     Promise.resolve(),
     tryCatch(
       () => connect({ host: state.context.hostname, port: state.context.port }),
-      state.report,
+      state.report
     ),
-    start(state),
+    start(state)
   );
 
 export const client = pipe(
@@ -116,6 +120,6 @@ export const client = pipe(
       username,
     }),
   }),
-  assign({ report: ({ options, context }) => report(options, context) }),
-  open,
+  assign({ report }),
+  open
 );

@@ -44,7 +44,7 @@ const sign = (socket, key, privateKey) => (r) => {
     encodeSshString(
       concatBytes(
         encodeByte(14),
-        encodeSshString(signature(privateKey, r.readSshString()))
+        encodeSshString(signature({ key: privateKey, data: r.readSshString() }))
       )
     )
   );
@@ -55,7 +55,7 @@ const accept = (key, privateKey) => (socket) =>
     pipe(read, list(socket, key), read, sign(socket, key, privateKey))()
   );
 
-const mockAgent = (keys, path) =>
+const mockAgent = ({ keys, path }) =>
   pipe(
     keys,
     get("publicKey"),
@@ -78,7 +78,8 @@ const verify = pipe(
 const run = pipe(append("/agent"), (path) =>
   pipe("ed25519", generate, (keys) =>
     pipe(
-      () => mockAgent(keys, path),
+      () => ({ keys, path }),
+      mockAgent,
       using(
         pipe(
           () => ({ authorizedKey: keys.publicKey }),

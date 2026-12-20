@@ -48,7 +48,7 @@ const readPacketBytes = (data, cursor) => (length) =>
     (start) => data.subarray(start, cursor.offset)
   );
 
-const packetReader = (data, cursor, readBytes) => ({
+const packetReader = ({ data, cursor, readBytes }) => ({
   data,
   readBytes,
   consumedBytes: () => data.subarray(0, cursor.offset),
@@ -58,8 +58,10 @@ const packetReader = (data, cursor, readBytes) => ({
 });
 
 export const createSshReader = (data) =>
-  pipe({ offset: 0 }, (cursor) =>
-    packetReader(data, cursor, readPacketBytes(data, cursor))
+  pipe(
+    { offset: 0 },
+    (cursor) => ({ data, cursor, readBytes: readPacketBytes(data, cursor) }),
+    packetReader
   );
 
 export const message = pipe(
@@ -72,7 +74,7 @@ export const message = pipe(
 export const fail = (message) => Promise.reject(new Error(message));
 
 // The TCP stream and SFTP channel both deliver arbitrarily fragmented frames.
-const consume = (state, n) =>
+const consume = ({ state, n }) =>
   pipe(
     tap((buffer) => {
       state.buffer = buffer.subarray(n);
@@ -80,7 +82,7 @@ const consume = (state, n) =>
     callProp("subarray", 0, n)
   );
 
-const refill = (state, n) =>
+const refill = ({ state, n }) =>
   pipe(
     state.next,
     switchCase(
@@ -90,25 +92,24 @@ const refill = (state, n) =>
         tap((chunk) => {
           state.buffer = concatBytes(state.buffer, chunk);
         }),
-        () => readBytes(state, n)
+        () => ({ state, n }),
+        readBytes
       )
     )
   );
 
-const readBytes = (state, n) =>
+const readBytes = ({ state, n }) =>
   pipe(
     n,
     tap((count) => assert(count <= state.limit, "Frame too large")),
     () => state.buffer,
-    switchCase(lt(size, n), refill(state, n), consume(state, n))
+    switchCase(lt(size, n), refill({ state, n }), consume({ state, n }))
   );
 
-export const buffered = (next, limit) =>
-  pipe(
-    { next, limit },
-    assign({ buffer: () => Buffer.alloc(0) }),
-    (state) => (n) => readBytes(state, n)
-  );
+export const buffered = pipe(
+  assign({ buffer: () => Buffer.alloc(0) }),
+  (state) => (n) => readBytes({ state, n })
+);
 
 const chunks = (iterator) =>
   pipe(
@@ -117,9 +118,9 @@ const chunks = (iterator) =>
   );
 
 export const stream = (socket) =>
-  buffered(chunks(socket[Symbol.asyncIterator]()), 35000);
+  buffered({ next: chunks(socket[Symbol.asyncIterator]()), limit: 35000 });
 
-const cipher = (create, { key, iv }, header) =>
+const cipher = ({ create, keys: { key, iv }, header }) =>
   pipe(
     "aes-128-gcm",
     (name) => create(name, key, iv),
@@ -129,37 +130,39 @@ const cipher = (create, { key, iv }, header) =>
     })
   );
 
-const encrypt = (data, header) =>
+const encrypt = ({ data, header }) =>
   pipe(
-    (k) => cipher(createCipheriv, k, header),
+    (k) => ({ create: createCipheriv, keys: k, header }),
+    cipher,
     (ctx) =>
       concatBytes(header, ctx.update(data), ctx.final(), ctx.getAuthTag())
   );
 
-const frame = (data, tx) =>
+const frame = ({ data, tx }) =>
   pipe(data, size, encodeUint32, (header) =>
     pipe(
       tx,
-      switchCase(Boolean, encrypt(data, header), () =>
+      switchCase(Boolean, encrypt({ data, header }), () =>
         concatBytes(header, data)
       )
     )
   );
 
-const padding = (length, block) =>
+const padding = ({ length, block }) =>
   4 + ((block - ((length + 5) % block)) % block);
 
-const encode = (payload, tx) =>
+const encode = ({ payload, tx }) =>
   pipe(
     payload,
     size,
     switchCase(
       () => Boolean(tx),
-      (n) => padding(n, 16),
-      (n) => padding(n + 4, 8)
+      (n) => padding({ length: n, block: 16 }),
+      (n) => padding({ length: n + 4, block: 8 })
     ),
     (pad) => concatBytes(encodeByte(pad), payload, randomBytes(pad)),
-    (data) => frame(data, tx)
+    (data) => ({ data, tx }),
+    frame
   );
 
 const decode = pipe(
@@ -177,7 +180,8 @@ const send =
     pipe(
       parts,
       Buffer.concat,
-      (payload) => encode(payload, keys.tx),
+      (payload) => ({ payload, tx: keys.tx }),
+      encode,
       (frame) => socket.write(frame),
       switchCase(Boolean, noop, () => once(socket, "drain"))
     );
@@ -189,7 +193,8 @@ const decrypt =
       pipe(
         keys,
         get("rx"),
-        (rx) => cipher(createDecipheriv, rx, header),
+        (rx) => ({ create: createDecipheriv, keys: rx, header }),
+        cipher,
         tap(callProp("setAuthTag", tag)),
         (ctx) => concatBytes(ctx.update(data), ctx.final())
       )
@@ -229,7 +234,7 @@ const expect = (state) => (type) =>
     tap((r) => assert.equal(r.type, type, "Unexpected SSH message " + r.type))
   );
 
-const line = (read, prefix) =>
+const line = ({ read, prefix }) =>
   pipe(
     prefix,
     tap((value) => assert(value.length < 255)),
@@ -239,17 +244,18 @@ const line = (read, prefix) =>
     switchCase(
       eq(identity, "\n"),
       () => prefix.trimEnd(),
-      (c) => line(read, prefix + c)
+      (c) => line({ read, prefix: prefix + c })
     )
   );
 
-const version = (read, n) =>
+const version = ({ read, n }) =>
   pipe(
     n,
     tap((count) => assert(count < 20)),
-    () => line(read, ""),
+    () => ({ read, prefix: "" }),
+    line,
     switchCase(callProp("startsWith", "SSH-2.0-"), encodeSshString, () =>
-      version(read, n + 1)
+      version({ read, n: n + 1 })
     )
   );
 
@@ -262,14 +268,15 @@ const identify =
       (local) =>
         pipe(
           0,
-          (n) => version(read, n),
+          (n) => ({ read, n }),
+          version,
           (remote) => [encodeSshString(local), remote]
         )
     );
 
 const activate =
   ({ keys }) =>
-  (tx, rx) => {
+  ({ tx, rx }) => {
     keys.tx = tx;
     keys.rx = rx;
   };

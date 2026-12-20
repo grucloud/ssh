@@ -42,7 +42,7 @@ import { promisify } from "node:util";
 
 export const generate = promisify(generateKeyPair);
 
-const publicKey = (bytes, type) =>
+const publicKey = ({ bytes, type }) =>
   pipe(
     bytes,
     tap((b) => assert.equal(b.length, 32)),
@@ -63,7 +63,7 @@ export const encodePublicKey = (key) =>
     encodeSshString(extractPublicKeyBytes(key))
   );
 
-export const signature = (key, data) =>
+export const signature = ({ key, data }) =>
   concatBytes(encodeSshString(algo), encodeSshString(sign(null, data, key)));
 
 const ed25519 = pipe(
@@ -72,9 +72,14 @@ const ed25519 = pipe(
   callProp("readSshString")
 );
 
-export const check = (key, data, sig) =>
+export const check = ({ key, data, sig }) =>
   assert(
-    verify(null, data, publicKey(ed25519(key), "70"), ed25519(sig)),
+    verify(
+      null,
+      data,
+      publicKey({ bytes: ed25519(key), type: "70" }),
+      ed25519(sig)
+    ),
     "Invalid signature"
   );
 
@@ -151,7 +156,7 @@ const validate = (remote) => {
   assert.equal(remote.readByte(), 0, "Guessed key exchange unsupported");
 };
 
-const ordered = (server, a, b) =>
+const ordered = ({ server, a, b }) =>
   pipe(
     server,
     switchCase(
@@ -161,7 +166,7 @@ const ordered = (server, a, b) =>
     )
   );
 
-const derive = ({ secret, id }, letter, length) =>
+const derive = ({ state: { secret, id }, letter, length }) =>
   pipe(
     letter,
     Buffer.from,
@@ -170,8 +175,8 @@ const derive = ({ secret, id }, letter, length) =>
   );
 
 const direction = (iv, key) => (state) => ({
-  iv: derive(state, iv, 12),
-  key: derive(state, key, 16),
+  iv: derive({ state, letter: iv, length: 12 }),
+  key: derive({ state, letter: key, length: 16 }),
 });
 
 const activate = pipe(
@@ -179,8 +184,8 @@ const activate = pipe(
   tap(
     switchCase(
       get("server"),
-      (s) => s.wire.activate(s.serverKeys, s.clientKeys),
-      (s) => s.wire.activate(s.clientKeys, s.serverKeys)
+      (s) => s.wire.activate({ tx: s.serverKeys, rx: s.clientKeys }),
+      (s) => s.wire.activate({ tx: s.clientKeys, rx: s.serverKeys })
     )
   ),
   get("id")
@@ -189,7 +194,9 @@ const activate = pipe(
 const verifyServer = ({ host, id, response, options }) =>
   pipe(
     host,
-    tap((key) => check(key, id, response.readSshString())),
+    tap(
+      pipe((key) => ({ key, data: id, sig: response.readSshString() }), check)
+    ),
     fingerprint,
     options.verifyHost ?? eq(identity, options.hostFingerprint),
     (trusted) => assert.equal(trusted, true, "Untrusted SSH host key")
@@ -200,13 +207,13 @@ const reply = ({ wire, host, mine, id, options }) =>
     encodeByte(31),
     encodeSshString(host),
     encodeSshString(mine),
-    encodeSshString(signature(options.hostKey.privateKey, id))
+    encodeSshString(signature({ key: options.hostKey.privateKey, data: id }))
   );
 
 const secret = pipe(
   ({ keys, peer }) => ({
     privateKey: keys.privateKey,
-    publicKey: publicKey(peer, "6e"),
+    publicKey: publicKey({ bytes: peer, type: "6e" }),
   }),
   diffieHellman,
   encodePositiveMpint
@@ -227,7 +234,7 @@ const exchange = pipe(
       hash(
         prefix,
         encodeSshString(host),
-        ordered(server, encodeSshString(mine), encodeSshString(peer)),
+        ordered({ server, a: encodeSshString(mine), b: encodeSshString(peer) }),
         secret
       ),
   }),
@@ -247,8 +254,12 @@ const negotiate = pipe(
   assign({
     prefix: ({ server, versions, local, remote }) =>
       concatBytes(
-        ordered(server, ...versions),
-        ordered(server, encodeSshString(local), encodeSshString(remote.data))
+        ordered({ server, a: versions[0], b: versions[1] }),
+        ordered({
+          server,
+          a: encodeSshString(local),
+          b: encodeSshString(remote.data),
+        })
       ),
   }),
   tap.if(
@@ -262,13 +273,11 @@ const negotiate = pipe(
   exchange
 );
 
-export const handshake = (wire, options) =>
-  pipe(
-    { wire, options },
-    assign({
-      server: pipe(get("options.hostKey"), Boolean),
-      keys: () => generate("x25519"),
-      versions: pipe(get("wire"), callProp("identify")),
-    }),
-    negotiate
-  );
+export const handshake = pipe(
+  assign({
+    server: pipe(get("options.hostKey"), Boolean),
+    keys: () => generate("x25519"),
+    versions: pipe(get("wire"), callProp("identify")),
+  }),
+  negotiate
+);

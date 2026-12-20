@@ -18,15 +18,15 @@ import {
 
 export const using = (run) => tryCatch(run, undefined, callProp("close"));
 
-const fixture = (name, run, config = {}) =>
+const fixture = ({ name, run, config = {} }) =>
   test(
     name,
     pipe(() => config, testServer, using(run))
   );
 
-fixture(
-  "exec queues channels",
-  pipe(
+fixture({
+  name: "exec queues channels",
+  run: pipe(
     get("options"),
     client,
     using(
@@ -35,33 +35,40 @@ fixture(
         ([a, b]) => assert.deepEqual([a.stdout, b.stdout], ["hello", "world"])
       )
     )
-  )
-);
+  ),
+});
 
-fixture("reject wrong host key", ({ options }) =>
-  assert.rejects(client({ ...options, hostFingerprint: "wrong" }), /Untrusted/)
-);
+fixture({
+  name: "reject wrong host key",
+  run: ({ options }) =>
+    assert.rejects(
+      client({ ...options, hostFingerprint: "wrong" }),
+      /Untrusted/
+    ),
+});
 
-fixture("reject wrong credentials", ({ options }) =>
-  assert.rejects(
-    client({ ...options, password: "wrong" }),
-    /authentication failed/
-  )
-);
+fixture({
+  name: "reject wrong credentials",
+  run: ({ options }) =>
+    assert.rejects(
+      client({ ...options, password: "wrong" }),
+      /authentication failed/
+    ),
+});
 
-fixture(
-  "nonzero status",
-  pipe(
+fixture({
+  name: "nonzero status",
+  run: pipe(
     get("options"),
     client,
     using((c) => assert.rejects(c.exec("fail"), { code: 7, stderr: "bad" }))
   ),
-  { exec: () => ({ code: 7, stderr: "bad" }) }
-);
+  config: { exec: () => ({ code: 7, stderr: "bad" }) },
+});
 
-fixture(
-  "password change and banner",
-  ({ options }, events = []) =>
+fixture({
+  name: "password change and banner",
+  run: ({ options, events = [] }) =>
     pipe(
       options,
       assign({
@@ -75,10 +82,10 @@ fixture(
       client,
       using(() => assert.deepEqual(events, ["ready", "GruCloud SSH"]))
     ),
-  { changePassword: (value) => Object.is(value, "changed") }
-);
+  config: { changePassword: (value) => Object.is(value, "changed") },
+});
 
-const roundtrip = ({ options, files }, data, path) =>
+const roundtrip = ({ server: { options, files }, data, path }) =>
   pipe(
     (dir) => ({ from: dir + "/source", to: dir + "/target" }),
     ({ from, to }) =>
@@ -107,28 +114,34 @@ const roundtrip = ({ options, files }, data, path) =>
       )()
   );
 
-fixture("binary SFTP with spaces and multiple chunks", (server) =>
-  pipe(
-    "/tmp/gru-test-",
-    mkdtemp,
-    tryCatch(
-      roundtrip(server, randomBytes(90003), "/remote file.bin"),
-      undefined,
-      (dir) => rm(dir, { recursive: true, force: true })
-    )
-  )
-);
+fixture({
+  name: "binary SFTP with spaces and multiple chunks",
+  run: (server) =>
+    pipe(
+      "/tmp/gru-test-",
+      mkdtemp,
+      tryCatch(
+        roundtrip({
+          server,
+          data: randomBytes(90003),
+          path: "/remote file.bin",
+        }),
+        undefined,
+        (dir) => rm(dir, { recursive: true, force: true })
+      )
+    ),
+});
 
-fixture(
-  "missing remote file",
-  pipe(
+fixture({
+  name: "missing remote file",
+  run: pipe(
     get("options"),
     client,
     using((c) =>
       assert.rejects(c.getFile({ from: "missing", to: "unused" }), /File error/)
     )
-  )
-);
+  ),
+});
 
 test(
   "connection refused reports the socket error",
@@ -147,17 +160,19 @@ test(
   )
 );
 
-fixture("verifyHost and onClose", ({ options }, events = []) =>
-  pipe(
-    options,
-    omit(["hostFingerprint"]),
-    assign({
-      verifyHost: () => (observed) =>
-        Object.is(observed, options.hostFingerprint),
-      onClose: () => () => events.push("closed"),
-    }),
-    client,
-    callProp("close"),
-    () => assert.deepEqual(events, ["closed"])
-  )
-);
+fixture({
+  name: "verifyHost and onClose",
+  run: ({ options, events = [] }) =>
+    pipe(
+      options,
+      omit(["hostFingerprint"]),
+      assign({
+        verifyHost: () => (observed) =>
+          Object.is(observed, options.hostFingerprint),
+        onClose: () => () => events.push("closed"),
+      }),
+      client,
+      callProp("close"),
+      () => assert.deepEqual(events, ["closed"])
+    ),
+});

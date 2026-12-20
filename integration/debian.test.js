@@ -34,7 +34,7 @@ test(
   )
 );
 
-const roundTrip = (sftp, remote, bytes) =>
+const roundTrip = ({ sftp, remote, bytes }) =>
   pipe(
     (dir) => ({ from: join(dir, "input"), to: join(dir, "output") }),
     ({ from, to }) =>
@@ -56,8 +56,10 @@ const transfer = (sftp) => (remote) =>
     "ssh-lima-",
     (name) => join(tmpdir(), name),
     mkdtemp,
-    tryCatch(roundTrip(sftp, remote, randomBytes(90003)), undefined, (dir) =>
-      rm(dir, { recursive: true, force: true })
+    tryCatch(
+      roundTrip({ sftp, remote, bytes: randomBytes(90003) }),
+      undefined,
+      (dir) => rm(dir, { recursive: true, force: true })
     )
   );
 

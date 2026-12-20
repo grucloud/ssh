@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import {
   pipe,
+  objOf,
   tryCatch,
   tap,
   callProp,
@@ -71,11 +72,14 @@ const keyAuth =
         assert.equal(readSshText(reader), "ssh-ed25519");
       }),
       callProp("readSshString"),
-      tap((key) =>
-        check(
-          key,
-          concatBytes(encodeSshString(id), r.consumedBytes()),
-          r.readSshString()
+      tap(
+        pipe(
+          (key) => ({
+            key,
+            data: concatBytes(encodeSshString(id), r.consumedBytes()),
+            sig: r.readSshString(),
+          }),
+          check
         )
       ),
       (key) =>
@@ -122,7 +126,7 @@ const authenticate = (state) =>
     )
   );
 
-const login = (wire, id, options) =>
+const login = ({ wire, id, options }) =>
   pipe(
     wire,
     callProp("expect", 5),
@@ -137,14 +141,16 @@ const login = (wire, id, options) =>
     authenticate
   );
 
-const status = ({ ch, id }, code) =>
-  ch.write(
-    101,
-    id,
-    encodeUint32(code),
-    encodeSshString("File error"),
-    encodeSshString("")
-  );
+const status = ({ context: { ch, id }, code }) =>
+  ch.write({
+    kind: 101,
+    fields: [
+      id,
+      encodeUint32(code),
+      encodeSshString("File error"),
+      encodeSshString(""),
+    ],
+  });
 
 const openFile = ({ ch, files, state, id, r }) =>
   pipe(
@@ -157,8 +163,8 @@ const openFile = ({ ch, files, state, id, r }) =>
     () => files.has(state.path),
     switchCase(
       Boolean,
-      () => ch.write(102, id, encodeSshString("file")),
-      () => status({ ch, id }, 2)
+      () => ch.write({ kind: 102, fields: [id, encodeSshString("file")] }),
+      () => status({ context: { ch, id }, code: 2 })
     )
   );
 
@@ -169,8 +175,8 @@ const readFile = ({ data, start, r, ch, id }) =>
     (length) => data.subarray(start, start + length),
     switchCase(
       size,
-      (chunk) => ch.write(103, id, encodeSshString(chunk)),
-      () => status({ ch, id }, 1)
+      (chunk) => ch.write({ kind: 103, fields: [id, encodeSshString(chunk)] }),
+      () => status({ context: { ch, id }, code: 1 })
     )
   );
 
@@ -179,7 +185,8 @@ const writeFile = pipe(
     assert.equal(start, data.length);
     files.set(state.path, concatBytes(data, r.readSshString()));
   }),
-  (ctx) => status(ctx, 0)
+  (ctx) => ({ context: ctx, code: 0 }),
+  status
 );
 
 const io = pipe(
@@ -204,44 +211,55 @@ const handle = (ch, files, state) => (r) =>
       eq(get("r.type"), 3),
       openFile,
       eq(get("r.type"), 4),
-      (ctx) => status(ctx, 0),
+      (ctx) => status({ context: ctx, code: 0 }),
       io
     )
   );
 
-const serveFiles = (ch, request) =>
+const serveFiles = ({ ch, request }) =>
   pipe(
     ch,
     callProp("packet"),
     switchCase(
       Boolean,
-      pipe(request, () => serveFiles(ch, request)),
-      () => ch.send(97)
+      pipe(request, () => ({ ch, request }), serveFiles),
+      () => ch.send({ kind: 97 })
     )
   );
 
-const sftp = (ch, files) =>
+const sftp = ({ ch, files }) =>
   pipe(
     ch,
     callProp("packet"),
-    () => ch.write(2, encodeUint32(3)),
-    () => serveFiles(ch, handle(ch, files, {}))
+    () => ({ kind: 2, fields: [encodeUint32(3)] }),
+    ch.write,
+    () => ({ ch, request: handle(ch, files, {}) }),
+    serveFiles
   );
 
-const execute = (ch, exec, command) =>
+const execute = ({ ch, exec, command }) =>
   pipe(command, exec, ({ stdout = "", stderr = "", code = 0 }) =>
     pipe(
-      () => ch.send(94, encodeSshString(stdout)),
-      () => ch.send(95, encodeUint32(1), encodeSshString(stderr)),
-      () =>
-        ch.send(
-          98,
+      () => ({ kind: 94, fields: [encodeSshString(stdout)] }),
+      ch.send,
+      () => ({
+        kind: 95,
+        fields: [encodeUint32(1), encodeSshString(stderr)],
+      }),
+      ch.send,
+      () => ({
+        kind: 98,
+        fields: [
           encodeSshString("exit-status"),
           encodeByte(0),
-          encodeUint32(code)
-        ),
-      () => ch.send(96),
-      () => ch.send(97),
+          encodeUint32(code),
+        ],
+      }),
+      ch.send,
+      () => ({ kind: 96 }),
+      ch.send,
+      () => ({ kind: 97 }),
+      ch.send,
       ch.next
     )()
   );
@@ -255,14 +273,14 @@ const parseRequest = pipe(
   })
 );
 
-const respond = (ch, options) =>
+const respond = ({ ch, options }) =>
   pipe(
     parseRequest,
-    tap(() => ch.send(99)),
+    tap(pipe(() => ({ kind: 99 }), ch.send)),
     switchCase(
       eq(get("kind"), "exec"),
-      ({ value }) => execute(ch, options.exec, value),
-      () => sftp(ch, options.files)
+      ({ value }) => execute({ ch, exec: options.exec, command: value }),
+      () => sftp({ ch, files: options.files })
     )
   );
 
@@ -273,16 +291,19 @@ const acceptChannel = (wire) =>
       assert.equal(readSshText(r), "session");
     }),
     callProp("readUint32"),
-    (peer) => channel(wire, peer, 0)
+    (peer) => ({ wire, peer, local: 0 }),
+    channel
   );
 
-const serve = (wire, options) =>
+const serve = ({ wire, options }) =>
   pipe(wire, incoming, acceptChannel(wire), (ch) =>
     pipe(
-      () => ch.send(91, encodeUint32(0), limits),
+      () => ({ kind: 91, fields: [encodeUint32(0), limits] }),
+      ch.send,
       ch.next,
-      respond(ch, options),
-      () => serve(wire, options)
+      respond({ ch, options }),
+      () => ({ wire, options }),
+      serve
     )()
   );
 
@@ -299,9 +320,12 @@ const accept =
       tryCatch(
         (wire) =>
           pipe(
-            () => handshake(wire, { hostKey }),
-            (id) => login(wire, id, options),
-            () => serve(wire, options)
+            () => ({ wire, options: { hostKey } }),
+            handshake,
+            (id) => ({ wire, id, options }),
+            login,
+            () => ({ wire, options }),
+            serve
           )(),
         options.onError,
         () => {
@@ -349,7 +373,7 @@ export const testServer = ({
   username = "test",
   password = randomBytes(24).toString("hex"),
   banner = "GruCloud SSH",
-  exec = (stdout) => ({ stdout }),
+  exec = objOf("stdout"),
   authorizedKey,
   changePassword,
   onError = noop,
