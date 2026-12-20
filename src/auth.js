@@ -13,6 +13,7 @@ import {
 import { signature, encodePublicKey } from "./kex.js";
 import {
   pipe,
+  all,
   filter,
   eq,
   get,
@@ -44,10 +45,15 @@ const agentRequest =
 const skipComment = (list) => () => list.readSshString();
 
 const agentIdentity = (list) =>
-  pipe(list, callProp("readSshString"), tap(skipComment(list)), (key) => ({
-    key,
-    algorithm: pipe(key, createSshReader, readSshText),
-  }));
+  pipe(
+    list,
+    callProp("readSshString"),
+    tap(skipComment(list)),
+    all({
+      key: identity,
+      algorithm: pipe(createSshReader, readSshText),
+    })
+  );
 
 const agentKeys = pipe(
   tap((list) => assert.equal(list.readByte(), 12)),
