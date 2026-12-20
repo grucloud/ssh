@@ -1,0 +1,31 @@
+{
+  "name": "@grucloud/ssh",
+  "version": "0.1.0",
+  "description": "Promise-based SSH commands and SFTP transfers for Node.js and Bun",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./test-server": "./src/test-server.js"
+  },
+  "files": [
+    "src",
+    "scpExample.js"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:bun": "bun test ./test/",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write src test *.js",
+    "check": "npm run lint && npm test",
+    "prepack": "npm run check"
+  },
+  "peerDependencies": {
+    "riocuru": "^0.7.0"
+  },
+  "devDependencies": {
+    "eslint": "^10.0.0",
+    "eslint-plugin-riocuru": "^0.36.0",
+    "prettier": "2.8.8",
+    "riocuru": "^0.7.0"
+  }
+}

@@ -1,0 +1,355 @@
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+import {
+  pipe,
+  tryCatch,
+  tap,
+  callProp,
+  eq,
+  identity,
+  switchCase,
+  get,
+  assign,
+  not,
+  size,
+  noop,
+  forEach,
+} from "riocuru";
+import {
+  encodeByte,
+  encodeUint32,
+  encodeSshString,
+  readSshText,
+  transport,
+  concatBytes,
+} from "./wire.js";
+import {
+  encodePublicKey,
+  check,
+  fingerprint,
+  handshake,
+  generate,
+} from "./kex.js";
+import { channel, limits, incoming, type } from "./channel.js";
+
+const passwordAuth =
+  ({ wire, password, changePassword }) =>
+  (r) =>
+    pipe(r, callProp("readByte"), (change) =>
+      pipe(
+        r,
+        readSshText,
+        switchCase(
+          not(eq(identity, password)),
+          false,
+          not(() => changePassword),
+          true,
+          () => Boolean(change),
+          () => changePassword(readSshText(r)),
+          pipe(
+            () =>
+              wire.send(
+                encodeByte(60),
+                encodeSshString("New password"),
+                encodeSshString("")
+              ),
+            () => null
+          )
+        )
+      )
+    );
+const keyAuth =
+  ({ id, authorizedKey }) =>
+  (r) =>
+    pipe(
+      r,
+      tap((reader) => {
+        assert.equal(reader.readByte(), 1);
+        assert.equal(readSshText(reader), "ssh-ed25519");
+      }),
+      callProp("readSshString"),
+      tap((key) =>
+        check(
+          key,
+          concatBytes(encodeSshString(id), r.consumedBytes()),
+          r.readSshString()
+        )
+      ),
+      (key) =>
+        pipe(authorizedKey, encodePublicKey, (expected) => key.equals(expected))
+    );
+const credentials = (state) => (r) =>
+  pipe(
+    r,
+    tap((reader) => {
+      assert.equal(readSshText(reader), state.username);
+      assert.equal(readSshText(reader), "ssh-connection");
+    }),
+    readSshText,
+    switchCase(
+      eq(identity, "password"),
+      () => pipe(r, passwordAuth(state)),
+      () => Boolean(state.authorizedKey),
+      () => pipe(r, keyAuth(state)),
+      false
+    )
+  );
+const authenticate = (state) =>
+  pipe(
+    state,
+    get("wire"),
+    callProp("expect", 50),
+    credentials(state),
+    switchCase(
+      eq(identity, true),
+      () => state.wire.send(encodeByte(52)),
+      eq(identity, null),
+      () => authenticate(state),
+      pipe(
+        () =>
+          state.wire.send(
+            encodeByte(51),
+            encodeSshString("password,publickey"),
+            encodeByte(0)
+          ),
+        () => authenticate(state)
+      )
+    )
+  );
+const login = (wire, id, options) =>
+  pipe(
+    wire,
+    callProp("expect", 5),
+    () => wire.send(encodeByte(6), encodeSshString("ssh-userauth")),
+    () =>
+      wire.send(
+        encodeByte(53),
+        encodeSshString(options.banner),
+        encodeSshString("")
+      ),
+    () => ({ wire, id, ...options }),
+    authenticate
+  );
+
+const status = ({ ch, id }, code) =>
+  ch.write(
+    101,
+    id,
+    encodeUint32(code),
+    encodeSshString("File error"),
+    encodeSshString("")
+  );
+const openFile = ({ ch, files, state, id, r }) =>
+  pipe(
+    r,
+    tap((reader) => {
+      state.path = readSshText(reader);
+    }),
+    callProp("readUint32"),
+    tap.if(eq(identity, 26), () => files.set(state.path, Buffer.alloc(0))),
+    () => files.has(state.path),
+    switchCase(
+      Boolean,
+      () => ch.write(102, id, encodeSshString("file")),
+      () => status({ ch, id }, 2)
+    )
+  );
+const readFile = ({ data, start, r, ch, id }) =>
+  pipe(
+    r,
+    callProp("readUint32"),
+    (length) => data.subarray(start, start + length),
+    switchCase(
+      size,
+      (chunk) => ch.write(103, id, encodeSshString(chunk)),
+      () => status({ ch, id }, 1)
+    )
+  );
+const writeFile = pipe(
+  tap(({ start, data, files, state, r }) => {
+    assert.equal(start, data.length);
+    files.set(state.path, concatBytes(data, r.readSshString()));
+  }),
+  (ctx) => status(ctx, 0)
+);
+const io = pipe(
+  tap(({ r }) => assert.equal(readSshText(r), "file")),
+  assign({
+    start: pipe(
+      get("r"),
+      callProp("readBytes", 8),
+      callProp("readBigUInt64BE"),
+      Number
+    ),
+    data: ({ files, state }) => files.get(state.path),
+  }),
+  switchCase(eq(get("r.type"), 5), readFile, writeFile)
+);
+const handle = (ch, files, state) => (r) =>
+  pipe(
+    { ch, files, state, r },
+    assign({ id: pipe(get("r"), callProp("readUint32"), encodeUint32) }),
+    switchCase(
+      eq(get("r.type"), 3),
+      openFile,
+      eq(get("r.type"), 4),
+      (ctx) => status(ctx, 0),
+      io
+    )
+  );
+const serveFiles = (ch, request) =>
+  pipe(
+    ch,
+    callProp("packet"),
+    switchCase(
+      Boolean,
+      pipe(request, () => serveFiles(ch, request)),
+      () => ch.send(97)
+    )
+  );
+const sftp = (ch, files) =>
+  pipe(
+    ch,
+    callProp("packet"),
+    () => ch.write(2, encodeUint32(3)),
+    () => serveFiles(ch, handle(ch, files, {}))
+  );
+const execute = (ch, exec, command) =>
+  pipe(command, exec, ({ stdout = "", stderr = "", code = 0 }) =>
+    pipe(
+      () => ch.send(94, encodeSshString(stdout)),
+      () => ch.send(95, encodeUint32(1), encodeSshString(stderr)),
+      () =>
+        ch.send(
+          98,
+          encodeSshString("exit-status"),
+          encodeByte(0),
+          encodeUint32(code)
+        ),
+      () => ch.send(96),
+      () => ch.send(97),
+      ch.next
+    )()
+  );
+const parseRequest = pipe(
+  tap((msg) => assert.equal(msg.type, 98)),
+  (msg) => ({
+    kind: readSshText(msg),
+    reply: msg.readByte(),
+    value: readSshText(msg),
+  })
+);
+const respond = (ch, options) =>
+  pipe(
+    parseRequest,
+    tap(() => ch.send(99)),
+    switchCase(
+      eq(get("kind"), "exec"),
+      ({ value }) => execute(ch, options.exec, value),
+      () => sftp(ch, options.files)
+    )
+  );
+const acceptChannel = (wire) =>
+  pipe(
+    tap((r) => {
+      assert.equal(r.type, 90);
+      assert.equal(readSshText(r), "session");
+    }),
+    callProp("readUint32"),
+    (peer) => channel(wire, peer, 0)
+  );
+const serve = (wire, options) =>
+  pipe(wire, incoming, acceptChannel(wire), (ch) =>
+    pipe(
+      () => ch.send(91, encodeUint32(0), limits),
+      ch.next,
+      respond(ch, options),
+      () => serve(wire, options)
+    )()
+  );
+const accept =
+  ({ clients, hostKey, options }) =>
+  (socket) =>
+    pipe(
+      socket,
+      tap((s) => {
+        s.setNoDelay();
+        clients.add(s);
+      }),
+      transport,
+      tryCatch(
+        (wire) =>
+          pipe(
+            () => handshake(wire, { hostKey }),
+            (id) => login(wire, id, options),
+            () => serve(wire, options)
+          )(),
+        options.onError,
+        () => {
+          clients.delete(socket);
+          socket.destroy();
+        }
+      )
+    );
+const stop =
+  ({ clients, server }) =>
+  () =>
+    pipe(
+      { server },
+      ({ server }) => ({ done: once(server, "close") }),
+      tap(() => {
+        server.close();
+        pipe(clients, forEach(callProp("destroy")));
+      }),
+      get("done")
+    );
+const describe = ({ options, hostname, server, hostKey, close }) => ({
+  files: options.files,
+  close,
+  [Symbol.asyncDispose]: close,
+  options: {
+    hostname,
+    port: server.address().port,
+    username: options.username,
+    password: options.password,
+    hostFingerprint: fingerprint(encodePublicKey(hostKey.publicKey)),
+  },
+});
+const listen = pipe(
+  assign({ server: pipe(accept, createServer) }),
+  tap(({ server, hostname }) => server.listen(0, hostname)),
+  tap(({ server }) => once(server, "listening")),
+  assign({ close: stop }),
+  describe
+);
+export const testServer = ({
+  username = "test",
+  password = randomBytes(24).toString("hex"),
+  banner = "GruCloud SSH",
+  exec = (stdout) => ({ stdout }),
+  authorizedKey,
+  changePassword,
+  onError = noop,
+} = {}) =>
+  pipe(
+    "ed25519",
+    generate,
+    (hostKey) => ({
+      hostKey,
+      clients: new Set(),
+      hostname: "127.0.0.1",
+      options: {
+        username,
+        password,
+        banner,
+        exec,
+        authorizedKey,
+        changePassword,
+        onError,
+        files: new Map(),
+      },
+    }),
+    listen
+  );
