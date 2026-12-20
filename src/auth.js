@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   createSshReader,
   stream,
+  write,
   encodeSshString,
   encodeByte,
   readSshText,
@@ -32,7 +33,7 @@ const agentRequest =
       parts,
       Buffer.concat,
       encodeSshString,
-      tap((frame) => socket.write(frame)),
+      tap(write(socket)),
       () => 4,
       read,
       callProp("readUInt32BE"),

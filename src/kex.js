@@ -113,13 +113,18 @@ const proposal = pipe(switchCase(Boolean, "s", "c"), (role) =>
   )
 );
 
+const subarray = (bytes) => (offset) => bytes.subarray(offset);
+
+const assertTrusted = (trusted) =>
+  assert.equal(trusted, true, "Untrusted SSH host key");
+
 const encodePositiveMpint = pipe(
   (bytes) =>
     pipe(
       bytes,
       findIndex(Boolean),
       tap((i) => assert(i >= 0)),
-      (i) => bytes.subarray(i)
+      subarray(bytes)
     ),
   when(gte(first, 128), (v) => concatBytes(encodeByte(0), v)),
   encodeSshString
@@ -199,7 +204,7 @@ const verifyServer = ({ host, id, response, options }) =>
     ),
     fingerprint,
     options.verifyHost ?? eq(identity, options.hostFingerprint),
-    (trusted) => assert.equal(trusted, true, "Untrusted SSH host key")
+    assertTrusted
   );
 
 const reply = ({ wire, host, mine, id, options }) =>
@@ -268,7 +273,7 @@ const negotiate = pipe(
   ),
   assign({
     response: ({ wire, server }) =>
-      pipe(server, switchCase(Boolean, 30, 31), (type) => wire.expect(type)),
+      pipe(server, switchCase(Boolean, 30, 31), wire.expect),
   }),
   exchange
 );

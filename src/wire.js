@@ -18,6 +18,8 @@ import {
   assign,
 } from "riocuru";
 
+export const write = (socket) => (frame) => socket.write(frame);
+
 export const concatBytes = (...parts) => Buffer.concat(parts);
 
 export const encodeByte = (n) => Buffer.from([n]);
@@ -182,7 +184,7 @@ const send =
       Buffer.concat,
       (payload) => ({ payload, tx: keys.tx }),
       encode,
-      (frame) => socket.write(frame),
+      write(socket),
       switchCase(Boolean, noop, () => once(socket, "drain"))
     );
 

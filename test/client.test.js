@@ -1,3 +1,4 @@
+import { assertEqual, assertDeepEqual } from "../test-support/assertions.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -102,15 +103,17 @@ const roundtrip = ({ server: { options, files }, data, path }) =>
               })
             ),
             tap(
-              pipe(callProp("exec", "hello"), get("stdout"), (stdout) =>
-                assert.equal(stdout, "hello")
+              pipe(
+                callProp("exec", "hello"),
+                get("stdout"),
+                assertEqual("hello")
               )
             ),
             callProp("getFile", { from: path, to })
           )
         ),
         () => readFile(to),
-        (result) => assert.deepEqual(result, data)
+        assertDeepEqual(data)
       )()
   );
 

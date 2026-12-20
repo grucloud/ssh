@@ -63,6 +63,8 @@ const passwordAuth =
       )
     );
 
+const equals = (key) => (expected) => key.equals(expected);
+
 const keyAuth =
   ({ id, authorizedKey }) =>
   (r) =>
@@ -83,8 +85,7 @@ const keyAuth =
           check
         )
       ),
-      (key) =>
-        pipe(authorizedKey, encodePublicKey, (expected) => key.equals(expected))
+      (key) => pipe(authorizedKey, encodePublicKey, equals(key))
     );
 
 const credentials = (state) => (r) =>

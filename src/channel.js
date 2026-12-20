@@ -277,6 +277,8 @@ const put = ({ local, buf, request, handle, offset }) =>
     )
   )();
 
+const writeFile = (local) => (chunk) => local.writeFile(chunk);
+
 const download = ({ local, buf, request, handle, offset }) =>
   pipe(
     () => ({
@@ -287,11 +289,7 @@ const download = ({ local, buf, request, handle, offset }) =>
     request,
     switchCase(
       Boolean,
-      pipe(
-        callProp("readSshString"),
-        tap((chunk) => local.writeFile(chunk)),
-        size
-      ),
+      pipe(callProp("readSshString"), tap(writeFile(local)), size),
       0
     )
   )();

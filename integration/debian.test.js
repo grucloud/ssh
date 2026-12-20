@@ -1,3 +1,4 @@
+import { assertMatch, assertEqual } from "../test-support/assertions.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
@@ -30,7 +31,7 @@ test(
       () => "printf recovered",
       ssh.exec,
       get("stdout"),
-      (stdout) => assert.equal(stdout, "recovered")
+      assertEqual("recovered")
     )
   )
 );
@@ -72,7 +73,7 @@ test(
       callProp("exec", "mktemp /tmp/gru-ssh.XXXXXXXXXX"),
       get("stdout"),
       callProp("trim"),
-      tap((path) => assert.match(path, /^\/tmp\/gru-ssh\.[A-Za-z0-9]{10}$/)),
+      tap(assertMatch(/^\/tmp\/gru-ssh\.[A-Za-z0-9]{10}$/)),
       tryCatch(transfer(sftp), undefined, (path) => sftp.exec("rm -- " + path))
     )
   )

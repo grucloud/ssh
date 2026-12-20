@@ -1,3 +1,4 @@
+import { assertEqual } from "../test-support/assertions.js";
 import assert from "node:assert/strict";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -22,10 +23,7 @@ const connection = pipe(
   () => "debian/ssh.config",
   limaFile,
   all({
-    hostname: pipe(
-      setting("Hostname"),
-      tap((host) => assert.equal(host, "127.0.0.1"))
-    ),
+    hostname: pipe(setting("Hostname"), tap(assertEqual("127.0.0.1"))),
     username: setting("User"),
     port: pipe(setting("Port"), Number),
   })
