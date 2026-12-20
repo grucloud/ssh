@@ -171,11 +171,13 @@ const ordered = ({ server, a, b }) =>
     )
   );
 
+const hashLabel = (secret, id) => (label) => hash(secret, id, label, id);
+
 const derive = ({ state: { secret, id }, letter, length }) =>
   pipe(
     letter,
     Buffer.from,
-    (label) => hash(secret, id, label, id),
+    hashLabel(secret, id),
     callProp("subarray", 0, length)
   );
 

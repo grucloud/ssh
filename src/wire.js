@@ -27,10 +27,11 @@ export const encodeByte = (n) => Buffer.from([n]);
 export const encodeUint32 = (n) =>
   pipe(4, Buffer.alloc, tap(callProp("writeUInt32BE", n)));
 
-const prependByteLength = (bytes) =>
-  concatBytes(encodeUint32(bytes.length), bytes);
-
-export const encodeSshString = pipe(Buffer.from, prependByteLength);
+export const encodeSshString = pipe(
+  Buffer.from,
+  all([pipe(size, encodeUint32), identity]),
+  Buffer.concat
+);
 
 export const readSshText = pipe(
   callProp("readSshString"),
@@ -122,10 +123,12 @@ const chunks = (iterator) =>
 export const stream = (socket) =>
   buffered({ next: chunks(socket[Symbol.asyncIterator]()), limit: 35000 });
 
+const createCipher = (create, key, iv) => (name) => create(name, key, iv);
+
 const cipher = ({ create, keys: { key, iv }, header }) =>
   pipe(
     "aes-128-gcm",
-    (name) => create(name, key, iv),
+    createCipher(create, key, iv),
     tap((ctx) => {
       iv.writeBigUInt64BE(BigInt.asUintN(64, iv.readBigUInt64BE(4) + 1n), 4);
       ctx.setAAD(header);

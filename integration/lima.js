@@ -12,11 +12,13 @@ const home = process.env.LIMA_HOME ?? join(homedir(), ".lima");
 
 const limaFile = (path) => readFile(join(home, path), "utf8");
 
+const assertPresent = (message) => (value) => assert(value, message);
+
 const setting = (name) =>
   pipe(
     callProp("match", new RegExp("^\\s*" + name + "\\s+(\\S+)", "mi")),
     get(1),
-    tap((value) => assert(value, "Missing Lima setting " + name))
+    tap(assertPresent("Missing Lima setting " + name))
   );
 
 const connection = pipe(
@@ -36,7 +38,7 @@ const hostFingerprint = pipe(
   limaFile,
   callProp("match", /^lima-debian(?:,\S+)?\s+ssh-ed25519\s+(\S+)/m),
   get(1),
-  tap((key) => assert(key, "Missing Lima Debian host key")),
+  tap(assertPresent("Missing Lima Debian host key")),
   decodeBase64,
   fingerprint
 );

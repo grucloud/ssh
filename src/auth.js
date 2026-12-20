@@ -28,7 +28,7 @@ import {
 } from "riocuru";
 
 const agentRequest =
-  (socket, read) =>
+  ({ socket, read }) =>
   (...parts) =>
     pipe(
       parts,
@@ -89,10 +89,8 @@ const agentLogin = ({ path, login }) =>
     path,
     connect,
     tryCatch(
-      pipe(
-        (socket) => agentRequest(socket, stream(socket)),
-        (request) =>
-          pipe(11, encodeByte, request, agentKeys, tryKeys({ request, login }))
+      pipe(all({ socket: identity, read: stream }), agentRequest, (request) =>
+        pipe(11, encodeByte, request, agentKeys, tryKeys({ request, login }))
       ),
       undefined,
       callProp("destroy")

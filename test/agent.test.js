@@ -55,6 +55,8 @@ const accept = (key, privateKey) => (socket) =>
     pipe(read, list(socket, key), read, sign(socket, key, privateKey))()
   );
 
+const waitFor = (event) => (server) => once(server, event);
+
 const mockAgent = ({ keys, path }) =>
   pipe(
     keys,
@@ -63,7 +65,7 @@ const mockAgent = ({ keys, path }) =>
     (key) => accept(key, keys.privateKey),
     createServer,
     tap(callProp("listen", path)),
-    tap((agent) => once(agent, "listening"))
+    tap(waitFor("listening"))
   );
 
 const verify = pipe(
