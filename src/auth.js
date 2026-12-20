@@ -33,7 +33,8 @@ const agentRequest =
       Buffer.concat,
       encodeSshString,
       tap((frame) => socket.write(frame)),
-      () => read(4),
+      () => 4,
+      read,
       callProp("readUInt32BE"),
       read,
       createSshReader
@@ -178,7 +179,8 @@ const login = ({ wire, options, loginKey, ...rest }) =>
     5,
     encodeByte,
     (kind) => wire.send(kind, encodeSshString("ssh-userauth")),
-    () => wire.expect(6),
+    () => 6,
+    wire.expect,
     switchCase(
       () => Boolean(options.identity),
       () =>

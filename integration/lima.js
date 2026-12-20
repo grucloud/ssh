@@ -3,7 +3,7 @@ import { createPrivateKey, createPublicKey } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { all, pipe, tap, callProp, get, assign } from "riocuru";
+import { all, identity, pipe, tap, callProp, get, assign } from "riocuru";
 import { createSshReader, readSshText } from "../src/wire.js";
 import { fingerprint } from "../src/kex.js";
 
@@ -19,7 +19,8 @@ const setting = (name) =>
   );
 
 const connection = pipe(
-  () => limaFile("debian/ssh.config"),
+  () => "debian/ssh.config",
+  limaFile,
   all({
     hostname: pipe(
       setting("Hostname"),
@@ -33,7 +34,8 @@ const connection = pipe(
 const decodeBase64 = (value) => Buffer.from(value, "base64");
 
 const hostFingerprint = pipe(
-  () => limaFile("debian/ssh.known_hosts"),
+  () => "debian/ssh.known_hosts",
+  limaFile,
   callProp("match", /^lima-debian(?:,\S+)?\s+ssh-ed25519\s+(\S+)/m),
   get(1),
   tap((key) => assert(key, "Missing Lima Debian host key")),
@@ -87,11 +89,12 @@ const keyMaterial = pipe(
     },
   }),
   createPrivateKey,
-  (privateKey) => ({ privateKey, publicKey: createPublicKey(privateKey) })
+  all({ privateKey: identity, publicKey: createPublicKey })
 );
 
-const identity = pipe(
-  () => limaFile("_config/user"),
+const loadIdentity = pipe(
+  () => "_config/user",
+  limaFile,
   callProp("replace", /-----[^-]+-----/g, ""),
   decodeBase64,
   readKeyBlock,
@@ -100,5 +103,5 @@ const identity = pipe(
 
 export const limaOptions = pipe(
   connection,
-  assign({ hostFingerprint, identity, timeout: 10000 })
+  assign({ hostFingerprint, identity: loadIdentity, timeout: 10000 })
 );

@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import {
+  all,
   pipe,
   objOf,
   tryCatch,
@@ -185,7 +186,7 @@ const writeFile = pipe(
     assert.equal(start, data.length);
     files.set(state.path, concatBytes(data, r.readSshString()));
   }),
-  (ctx) => ({ context: ctx, code: 0 }),
+  all({ context: identity, code: 0 }),
   status
 );
 

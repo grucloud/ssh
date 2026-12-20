@@ -132,7 +132,7 @@ const cipher = ({ create, keys: { key, iv }, header }) =>
 
 const encrypt = ({ data, header }) =>
   pipe(
-    (k) => ({ create: createCipheriv, keys: k, header }),
+    all({ create: () => createCipheriv, keys: identity, header }),
     cipher,
     (ctx) =>
       concatBytes(header, ctx.update(data), ctx.final(), ctx.getAuthTag())
@@ -193,7 +193,7 @@ const decrypt =
       pipe(
         keys,
         get("rx"),
-        (rx) => ({ create: createDecipheriv, keys: rx, header }),
+        all({ create: () => createDecipheriv, keys: identity, header }),
         cipher,
         tap(callProp("setAuthTag", tag)),
         (ctx) => concatBytes(ctx.update(data), ctx.final())

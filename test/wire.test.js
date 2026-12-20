@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pipe, callProp } from "riocuru";
+import { all, pipe, callProp } from "riocuru";
 import { encodeSshString, createSshReader } from "../src/wire.js";
 
 test("SSH string length counts UTF-8 bytes", () =>
@@ -23,9 +23,9 @@ test("reader methods retain independent cursors when detached", () =>
   pipe(
     [1, 2],
     Buffer.from,
-    (bytes) => ({
-      first: createSshReader(bytes),
-      second: createSshReader(bytes),
+    all({
+      first: createSshReader,
+      second: createSshReader,
     }),
     ({ first: { readByte, consumedBytes }, second }) => {
       assert.equal(readByte(), 1);

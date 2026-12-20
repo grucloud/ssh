@@ -27,7 +27,8 @@ test(
           stderr: "failed",
           code: 7,
         }),
-      () => ssh.exec("printf recovered"),
+      () => "printf recovered",
+      ssh.exec,
       get("stdout"),
       (stdout) => assert.equal(stdout, "recovered")
     )
