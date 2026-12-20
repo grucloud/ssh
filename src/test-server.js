@@ -49,7 +49,7 @@ const passwordAuth =
           not(() => changePassword),
           true,
           () => Boolean(change),
-          () => changePassword(readSshText(r)),
+          () => pipe(r, readSshText, changePassword),
           pipe(
             () =>
               wire.send(

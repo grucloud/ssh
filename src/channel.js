@@ -42,7 +42,10 @@ const globalRequest = (wire) =>
   pipe(
     tap(skipRequestName),
     callProp("readByte"),
-    when(Boolean, () => wire.send(encodeByte(82))),
+    when(
+      Boolean,
+      pipe(() => 82, encodeByte, wire.send)
+    ),
     () => incoming(wire)
   );
 
@@ -114,8 +117,11 @@ export const channel = ({ wire, peer, local }) =>
     all({
       send: get("send"),
       next: (state) => () => next(state),
-      packet: (state) =>
-        packets(buffered({ next: () => readChunk(state), limit: 262144 })),
+      packet: pipe(
+        (state) => ({ next: () => readChunk(state), limit: 262144 }),
+        buffered,
+        packets
+      ),
       write: writer,
     })
   );
@@ -183,13 +189,19 @@ export const runChannel = ({ wire, kind, value, task }) =>
 
 const output = pipe(Buffer.concat, callProp("toString"));
 
+const reject = (error) => Promise.reject(error);
+
 const finish = pipe(
   assign({
     stdout: pipe(get("stdout"), output),
     stderr: pipe(get("stderr"), output),
   }),
-  unless(eq(get("code"), 0), (r) =>
-    Promise.reject(Object.assign(new Error("Command failed: " + r.stderr), r))
+  unless(
+    eq(get("code"), 0),
+    pipe(
+      (r) => Object.assign(new Error("Command failed: " + r.stderr), r),
+      reject
+    )
   )
 );
 
