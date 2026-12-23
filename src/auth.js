@@ -78,7 +78,7 @@ const signWithAgent = ({ request, key }) =>
 const tryKeys = ({ request, login }) =>
   switchCase(isEmpty, false, ([{ key }, ...rest]) =>
     pipe(
-      () => ({ key, sign: signWithAgent({ request, key }) }),
+      all({ key, sign: pipe(() => ({ request, key }), signWithAgent) }),
       login,
       switchCase(Boolean, true, () => pipe(rest, tryKeys({ request, login })))
     )()
@@ -189,12 +189,13 @@ const login = ({ wire, options, loginKey, ...rest }) =>
     switchCase(
       () => Boolean(options.identity),
       pipe(
-        () => ({
-          key: encodePublicKey(options.identity.publicKey),
-          sign: pipe(
-            (data) => ({ key: options.identity.privateKey, data }),
-            signature
-          ),
+        all({
+          key: () => encodePublicKey(options.identity.publicKey),
+          sign: () =>
+            pipe(
+              (data) => ({ key: options.identity.privateKey, data }),
+              signature
+            ),
         }),
         loginKey
       ),

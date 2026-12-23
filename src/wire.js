@@ -89,7 +89,7 @@ const refill = ({ state, n }) =>
   pipe(
     state.next,
     switchCase(
-      eq(identity, null),
+      eq(null),
       null,
       pipe(
         tap((chunk) => {
@@ -248,7 +248,7 @@ const line = ({ read, prefix }) =>
     read,
     callProp("toString", "ascii"),
     switchCase(
-      eq(identity, "\n"),
+      eq("\n"),
       () => prefix.trimEnd(),
       pipe((c) => ({ read, prefix: prefix + c }), line)
     )

@@ -35,7 +35,6 @@ import {
   assign,
   get,
   findIndex,
-  identity,
   eq,
 } from "riocuru";
 import { promisify } from "node:util";
@@ -205,7 +204,7 @@ const verifyServer = ({ host, id, response, options }) =>
       pipe((key) => ({ key, data: id, sig: response.readSshString() }), check)
     ),
     fingerprint,
-    options.verifyHost ?? eq(identity, options.hostFingerprint),
+    options.verifyHost ?? eq(options.hostFingerprint),
     assertTrusted
   );
 

@@ -44,7 +44,7 @@ const passwordAuth =
         r,
         readSshText,
         switchCase(
-          not(eq(identity, password)),
+          not(eq(password)),
           false,
           not(() => changePassword),
           true,
@@ -97,7 +97,7 @@ const credentials = (state) => (r) =>
     }),
     readSshText,
     switchCase(
-      eq(identity, "password"),
+      eq("password"),
       () => pipe(r, passwordAuth(state)),
       () => Boolean(state.authorizedKey),
       () => pipe(r, keyAuth(state)),
@@ -112,9 +112,9 @@ const authenticate = (state) =>
     callProp("expect", 50),
     credentials(state),
     switchCase(
-      eq(identity, true),
+      eq(true),
       () => state.wire.send(encodeByte(52)),
-      eq(identity, null),
+      eq(null),
       () => authenticate(state),
       pipe(
         () =>
@@ -161,7 +161,7 @@ const openFile = ({ ch, files, state, id, r }) =>
       state.path = readSshText(reader);
     }),
     callProp("readUint32"),
-    tap.if(eq(identity, 26), () => files.set(state.path, Buffer.alloc(0))),
+    tap.if(eq(26), () => files.set(state.path, Buffer.alloc(0))),
     () => files.has(state.path),
     switchCase(
       Boolean,
@@ -241,7 +241,7 @@ const sftp = ({ ch, files }) =>
     callProp("packet"),
     () => ({ kind: 2, fields: [encodeUint32(3)] }),
     ch.write,
-    () => ({ ch, request: handle(ch, files, {}) }),
+    all({ ch, request: () => handle(ch, files, {}) }),
     serveFiles
   );
 

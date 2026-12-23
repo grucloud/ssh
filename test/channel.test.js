@@ -15,7 +15,8 @@ const readRequests = (sent) => (messages) =>
     send: (bytes) => sent.push(bytes),
   });
 
-test("global requests send a failure only when a reply is requested", () =>
+test(
+  "global requests send a failure only when a reply is requested",
   pipe(
     () => [],
     (sent) => {
@@ -24,4 +25,5 @@ test("global requests send a failure only when a reply is requested", () =>
       assert.equal(readRequests(sent)([globalRequest(1), "done"]), "done");
       assert.deepEqual(sent, [Buffer.from([82])]);
     }
-  )());
+  )
+);

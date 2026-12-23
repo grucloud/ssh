@@ -252,9 +252,9 @@ const status = (r) =>
     r,
     callProp("readUint32"),
     switchCase(
-      eq(identity, 0),
+      eq(0),
       () => r,
-      eq(identity, 1),
+      eq(1),
       null,
       () => fail("SFTP: " + readSshText(r))
     )
