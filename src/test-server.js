@@ -372,10 +372,12 @@ const describe = ({ options, hostname, server, hostKey, close }) => ({
   },
 });
 
+const waitFor = (event) => (server) => once(server, event);
+
 const listen = pipe(
   assign({ server: pipe(accept, createServer) }),
   tap(({ server, hostname }) => server.listen(0, hostname)),
-  tap(({ server }) => once(server, "listening")),
+  tap(pipe(get("server"), waitFor("listening"))),
   assign({ close: stop }),
   describe
 );
