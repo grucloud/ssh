@@ -26,6 +26,7 @@ import {
   unless,
   assign,
   all,
+  reject,
 } from "riocuru";
 
 export const type = (n) => eq(get("type"), n);
@@ -189,7 +190,6 @@ export const runChannel = ({ wire, kind, value, task }) =>
 
 const output = pipe(Buffer.concat, callProp("toString"));
 
-const reject = (error) => Promise.reject(error);
 
 const finish = pipe(
   assign({

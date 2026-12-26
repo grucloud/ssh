@@ -11,6 +11,7 @@ import {
   assign,
   all,
   identity,
+  reject,
 } from "riocuru";
 import { transport } from "./wire.js";
 import { handshake } from "./kex.js";
@@ -52,7 +53,7 @@ const session = pipe(assign({ schedule }), ({ schedule, close }) => ({
 const report = ({ options: { onError }, context }) =>
   pipe(
     tap((error) => onError?.({ ...context, error })),
-    (error) => Promise.reject(error)
+    reject
   );
 
 const closer = pipe(
