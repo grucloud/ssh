@@ -1,0 +1,49 @@
+name: Publish
+
+# Publishes @grucloud/ssh to npm using npm trusted publishing (OIDC):
+# GitHub proves to npm that this workflow runs in grucloud/ssh,
+# so no long-lived NPM_TOKEN secret and no one-time password are needed.
+#
+# Configured once, after the first version was published by hand, on npmjs.com:
+# @grucloud/ssh > Settings > Trusted Publisher > GitHub Actions,
+# or with: npm trust github @grucloud/ssh --repo grucloud/ssh --file publish.yml --allow-publish
+#   Owner: grucloud | Repository: ssh | Workflow: publish.yml
+#
+# Release: bump the version in package.json, commit, tag vX.Y.Z, push main and the tag.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        # Omit registry-url so setup-node does not write a placeholder
+        # NODE_AUTH_TOKEN into .npmrc that interferes with OIDC exchange.
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Trusted publishing requires npm >= 11.5.1
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      # prepack runs the lint and the tests before publishing
+      - name: Publish to npm
+        run: npm publish --provenance --access public --loglevel verbose
