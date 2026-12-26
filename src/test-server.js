@@ -27,13 +27,8 @@ import {
   transport,
   concatBytes,
 } from "./wire.js";
-import {
-  encodePublicKey,
-  check,
-  fingerprint,
-  handshake,
-  generate,
-} from "./kex.js";
+import { encodePublicKey, fingerprint, handshake, generate } from "./kex.js";
+import { userKey, userAlgorithm, verifyUser } from "./userKey.js";
 import { channel, limits, incoming, type } from "./channel.js";
 
 const passwordAuth =
@@ -72,20 +67,19 @@ const keyAuth =
       r,
       tap((reader) => {
         assert.equal(reader.readByte(), 1);
-        assert.equal(readSshText(reader), "ssh-ed25519");
+        assert.equal(readSshText(reader), userAlgorithm(authorizedKey));
       }),
       callProp("readSshString"),
-      tap(
+      switchCase(
+        (key) => pipe(authorizedKey, userKey, equals(key)),
         pipe(
-          (key) => ({
-            key,
-            data: concatBytes(encodeSshString(id), r.consumedBytes()),
-            sig: r.readSshString(),
-          }),
-          check
-        )
-      ),
-      (key) => pipe(authorizedKey, encodePublicKey, equals(key))
+          () => concatBytes(encodeSshString(id), r.consumedBytes()),
+          (data) => ({ key: authorizedKey, data, sig: r.readSshString() }),
+          verifyUser,
+          () => true
+        ),
+        false
+      )
     );
 
 const credentials = (state) => (r) =>

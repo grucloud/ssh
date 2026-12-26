@@ -86,11 +86,21 @@ simulate responses. It never invokes a shell.
 - `close()` releases the connection. Call it on both the client and server when
   not using explicit resource management.
 
-Authentication supports an Ed25519 `identity` key pair, an `agent` socket path,
+Authentication supports an Ed25519 or RSA `identity` key pair, an `agent` socket path,
 or a `password`. The optional `onChangePassword({ prompt })` callback returns the
 new password. Other hooks are `onHandshake(context)`, `onBanner({ banner })`,
 `onError({ error })`, and `onClose(context)`. Context includes hostname, username
 and port. The socket inactivity timeout defaults to 30000 ms.
+
+RSA user authentication uses `rsa-sha2-256` for both local and agent signatures. The server must still present an Ed25519 host key. For an RSA PEM file, pass Node key objects to the client.
+
+```js
+import { createPrivateKey, createPublicKey } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+const privateKey = createPrivateKey(await readFile("instance.pem"));
+const identity = { privateKey, publicKey: createPublicKey(privateKey) };
+```
 
 ## Scope
 

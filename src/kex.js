@@ -117,7 +117,7 @@ const subarray = (bytes) => (offset) => bytes.subarray(offset);
 const assertTrusted = (trusted) =>
   assert.equal(trusted, true, "Untrusted SSH host key");
 
-const encodePositiveMpint = pipe(
+export const encodePositiveMpint = pipe(
   (bytes) =>
     pipe(
       bytes,

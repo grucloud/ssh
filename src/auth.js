@@ -6,11 +6,12 @@ import {
   write,
   encodeSshString,
   encodeByte,
+  encodeUint32,
   readSshText,
   concatBytes,
   fail,
 } from "./wire.js";
-import { signature, encodePublicKey } from "./kex.js";
+import { signUser, userAlgorithm, userKey } from "./userKey.js";
 import {
   pipe,
   all,
@@ -25,6 +26,7 @@ import {
   assign,
   pick,
   isEmpty,
+  isIn,
 } from "riocuru";
 
 const agentRequest =
@@ -61,14 +63,23 @@ const agentKeys = pipe(
     Array.from({ length: Math.min(list.readUint32(), 256) }, () =>
       agentIdentity(list)
     ),
-  filter(eq(get("algorithm"), "ssh-ed25519"))
+  filter(pipe(get("algorithm"), isIn(["ssh-ed25519", "ssh-rsa"])))
 );
 
-const signWithAgent = ({ request, key }) =>
+const agentAlgorithm = switchCase(eq("ssh-rsa"), "rsa-sha2-256", identity);
+// SSH_AGENT_RSA_SHA2_256 requests SHA-256 from the agent.
+const agentFlags = switchCase(eq("ssh-rsa"), 2, 0);
+
+const signWithAgent = ({ request, key, algorithm }) =>
   pipe(
     encodeSshString,
     (bytes) =>
-      request(encodeByte(13), encodeSshString(key), bytes, Buffer.alloc(4)),
+      request(
+        encodeByte(13),
+        encodeSshString(key),
+        bytes,
+        encodeUint32(agentFlags(algorithm))
+      ),
     tap((reply) =>
       assert.equal(reply.readByte(), 14, "Agent refused signature")
     ),
@@ -76,9 +87,13 @@ const signWithAgent = ({ request, key }) =>
   );
 
 const tryKeys = ({ request, login }) =>
-  switchCase(isEmpty, false, ([{ key }, ...rest]) =>
+  switchCase(isEmpty, false, ([{ key, algorithm }, ...rest]) =>
     pipe(
-      all({ key, sign: pipe(() => ({ request, key }), signWithAgent) }),
+      all({
+        key,
+        algorithm: () => agentAlgorithm(algorithm),
+        sign: pipe(() => ({ request, key, algorithm }), signWithAgent),
+      }),
       login,
       switchCase(Boolean, true, () => pipe(rest, tryKeys({ request, login })))
     )()
@@ -166,12 +181,11 @@ const signedRequest =
 
 const publicAuth =
   (state) =>
-  ({ key, sign }) =>
+  ({ key, sign, algorithm }) =>
     pipe(
       key,
       encodeSshString,
-      (bytes) =>
-        concatBytes(encodeByte(1), encodeSshString("ssh-ed25519"), bytes),
+      (bytes) => concatBytes(encodeByte(1), encodeSshString(algorithm), bytes),
       signedRequest(state, sign),
       (request) => ({ state, method: "publickey", fields: [request] }),
       attempt,
@@ -190,11 +204,12 @@ const login = ({ wire, options, loginKey, ...rest }) =>
       () => Boolean(options.identity),
       pipe(
         all({
-          key: () => encodePublicKey(options.identity.publicKey),
+          key: () => userKey(options.identity.publicKey),
+          algorithm: () => userAlgorithm(options.identity.publicKey),
           sign: () =>
             pipe(
               (data) => ({ key: options.identity.privateKey, data }),
-              signature
+              signUser
             ),
         }),
         loginKey
