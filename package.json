@@ -2,14 +2,15 @@
   "name": "@grucloud/ssh",
   "version": "0.1.0",
   "description": "Promise-based SSH commands and SFTP transfers for Node.js and Bun",
+  "license": "ISC",
+  "repository": "github:grucloud/ssh",
   "type": "module",
   "exports": {
     ".": "./src/index.js",
     "./test-server": "./src/test-server.js"
   },
   "files": [
-    "src",
-    "scpExample.js"
+    "src"
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -21,7 +22,7 @@
     "test:lima": "node --test integration/debian.test.js"
   },
   "peerDependencies": {
-    "riocuru": "^0.10.0"
+    "riocuru": "^0.10.0 || ^0.11.0"
   },
   "devDependencies": {
     "eslint": "^10.0.0",

@@ -4,6 +4,12 @@ Experimental ESM SSH client and loopback test server for Node.js and Bun.
 Riocuru is the only peer dependency. All transport, encryption, file I/O and
 agent communication use runtime APIs. No SSH executables are required.
 
+## Installation
+
+```sh
+npm install @grucloud/ssh riocuru@0.11.0
+```
+
 ## Examples
 
 Obtain the server's Ed25519 SHA256 fingerprint from a trusted source before connecting.
