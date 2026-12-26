@@ -280,12 +280,16 @@ const put = ({ local, buf, request, handle, offset }) =>
   pipe(
     () => local.read(buf, 0, buf.length, null),
     get("bytesRead"),
-    tap.if(Boolean, (n) =>
-      request({
-        kind: 6,
-        expected: 101,
-        fields: [handle, offset, encodeSshString(buf.subarray(0, n))],
-      })
+    tap.if(
+      Boolean,
+      pipe(
+        (n) => ({
+          kind: 6,
+          expected: 101,
+          fields: [handle, offset, encodeSshString(buf.subarray(0, n))],
+        }),
+        request
+      )
     )
   )();
 
