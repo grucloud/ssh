@@ -16,6 +16,7 @@ import {
   noop,
   all,
   assign,
+  startsWith,
 } from "riocuru";
 
 export const write = (socket) => (frame) => socket.write(frame);
@@ -261,7 +262,7 @@ const version = ({ read, n }) =>
     () => ({ read, prefix: "" }),
     line,
     switchCase(
-      callProp("startsWith", "SSH-2.0-"),
+      startsWith("SSH-2.0-"),
       encodeSshString,
       pipe(() => ({ read, n: n + 1 }), version)
     )

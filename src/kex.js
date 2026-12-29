@@ -36,6 +36,8 @@ import {
   get,
   findIndex,
   eq,
+  replace,
+  split,
 } from "riocuru";
 import { promisify } from "node:util";
 
@@ -90,7 +92,7 @@ const hash = (...args) =>
 export const fingerprint = pipe(
   hash,
   callProp("toString", "base64"),
-  callProp("replace", /=+$/, ""),
+  replace(/=+$/, ""),
   prepend("SHA256:")
 );
 
@@ -133,7 +135,7 @@ const readList = (remote) => (name) =>
   pipe(
     remote,
     readSshText,
-    callProp("split", ","),
+    split(","),
     tap((list) =>
       assert(list.includes(name), "Unsupported SSH algorithm: " + name)
     )

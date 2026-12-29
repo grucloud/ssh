@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pipe, tryCatch, callProp, tap, get } from "riocuru";
+import { pipe, tryCatch, callProp, tap, get, trim } from "riocuru";
 import { client } from "@grucloud/ssh";
 import { limaOptions } from "./lima.js";
 
@@ -72,7 +72,7 @@ test(
       sftp,
       callProp("exec", "mktemp /tmp/gru-ssh.XXXXXXXXXX"),
       get("stdout"),
-      callProp("trim"),
+      trim,
       tap(assertMatch(/^\/tmp\/gru-ssh\.[A-Za-z0-9]{10}$/)),
       tryCatch(transfer(sftp), undefined, (path) => sftp.exec("rm -- " + path))
     )

@@ -22,12 +22,12 @@
     "test:lima": "node --test integration/debian.test.js"
   },
   "peerDependencies": {
-    "riocuru": "^0.20.0"
+    "riocuru": "^0.21.0"
   },
   "devDependencies": {
     "eslint": "^10.0.0",
-    "eslint-plugin-riocuru": "^0.61.0",
+    "eslint-plugin-riocuru": "^0.67.1",
     "prettier": "2.8.8",
-    "riocuru": "^0.20.0"
+    "riocuru": "^0.21.0"
   }
 }
