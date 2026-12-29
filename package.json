@@ -1,6 +1,6 @@
 {
   "name": "@grucloud/ssh",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Promise-based SSH commands and SFTP transfers for Node.js and Bun",
   "license": "ISC",
   "repository": "github:grucloud/ssh",
@@ -22,12 +22,12 @@
     "test:lima": "node --test integration/debian.test.js"
   },
   "peerDependencies": {
-    "riocuru": "^0.12.1"
+    "riocuru": "^0.20.0"
   },
   "devDependencies": {
     "eslint": "^10.0.0",
     "eslint-plugin-riocuru": "^0.61.0",
     "prettier": "2.8.8",
-    "riocuru": "^0.12.1"
+    "riocuru": "^0.20.0"
   }
 }

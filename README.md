@@ -7,7 +7,7 @@ agent communication use runtime APIs. No SSH executables are required.
 ## Installation
 
 ```sh
-npm install @grucloud/ssh riocuru@0.12.1
+npm install @grucloud/ssh riocuru@0.20.0
 ```
 
 ## Examples
