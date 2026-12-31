@@ -1,6 +1,6 @@
 {
   "name": "@grucloud/ssh",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Promise-based SSH commands and SFTP transfers for Node.js and Bun",
   "license": "ISC",
   "repository": "github:grucloud/ssh",
