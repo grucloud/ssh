@@ -88,7 +88,7 @@ fixture({
 
 const roundtrip = ({ server: { options, files }, data, path }) =>
   pipe(
-    (dir) => ({ from: dir + "/source", to: dir + "/target" }),
+    (dir) => ({ from: `${dir}/source`, to: `${dir}/target` }),
     ({ from, to }) =>
       pipe(
         () => writeFile(from, data),

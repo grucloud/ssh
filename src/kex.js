@@ -50,10 +50,7 @@ const publicKey = ({ bytes, type }) =>
     (b) => ({
       format: "der",
       type: "spki",
-      key: concatBytes(
-        Buffer.from("302a300506032b65" + type + "032100", "hex"),
-        b
-      ),
+      key: concatBytes(Buffer.from(`302a300506032b65${type}032100`, "hex"), b),
     }),
     createPublicKey
   );
@@ -100,7 +97,7 @@ const proposal = pipe(switchCase(Boolean, "s", "c"), (role) =>
   concatBytes(
     encodeByte(20),
     randomBytes(16),
-    encodeSshString(kex + ",kex-strict-" + role + "-v00@openssh.com"),
+    encodeSshString(`${kex},kex-strict-${role}-v00@openssh.com`),
     encodeSshString(algo),
     encodeSshString(cipher),
     encodeSshString(cipher),
@@ -137,7 +134,7 @@ const readList = (remote) => (name) =>
     readSshText,
     split(","),
     tap((list) =>
-      assert(list.includes(name), "Unsupported SSH algorithm: " + name)
+      assert(list.includes(name), `Unsupported SSH algorithm: ${name}`)
     )
   );
 

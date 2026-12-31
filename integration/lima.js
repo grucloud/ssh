@@ -4,7 +4,17 @@ import { createPrivateKey, createPublicKey } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { all, identity, pipe, tap, callProp, get, assign, match, replace } from "riocuru";
+import {
+  all,
+  identity,
+  pipe,
+  tap,
+  callProp,
+  get,
+  assign,
+  match,
+  replace,
+} from "riocuru";
 import { createSshReader, readSshText } from "../src/wire.js";
 import { fingerprint } from "../src/kex.js";
 
@@ -16,9 +26,9 @@ const assertPresent = (message) => (value) => assert(value, message);
 
 const setting = (name) =>
   pipe(
-    match(new RegExp("^\\s*" + name + "\\s+(\\S+)", "mi")),
+    match(new RegExp(`^\\s*${name}\\s+(\\S+)`, "mi")),
     get(1),
-    tap(assertPresent("Missing Lima setting " + name))
+    tap(assertPresent(`Missing Lima setting ${name}`))
   );
 
 const connection = pipe(

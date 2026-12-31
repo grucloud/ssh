@@ -12,6 +12,7 @@ import {
 import { open } from "node:fs/promises";
 import {
   pipe,
+  prepend,
   tryCatch,
   when,
   switchCase,
@@ -190,7 +191,6 @@ export const runChannel = ({ wire, kind, value, task }) =>
 
 const output = pipe(Buffer.concat, callProp("toString"));
 
-
 const finish = pipe(
   assign({
     stdout: pipe(get("stdout"), output),
@@ -199,7 +199,7 @@ const finish = pipe(
   unless(
     eq(get("code"), 0),
     pipe(
-      (r) => Object.assign(new Error("Command failed: " + r.stderr), r),
+      (r) => Object.assign(new Error(`Command failed: ${r.stderr}`), r),
       reject
     )
   )
@@ -256,7 +256,7 @@ const status = (r) =>
       () => r,
       eq(1),
       null,
-      () => fail("SFTP: " + readSshText(r))
+      pipe(() => readSshText(r), prepend("SFTP: "), fail)
     )
   );
 

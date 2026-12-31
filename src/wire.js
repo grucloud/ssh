@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import {
   pipe,
+  append,
   callProp,
   switchCase,
   lt,
@@ -238,7 +239,7 @@ const expect = (state) => (type) =>
   pipe(
     state,
     receive,
-    tap((r) => assert.equal(r.type, type, "Unexpected SSH message " + r.type))
+    tap((r) => assert.equal(r.type, type, `Unexpected SSH message ${r.type}`))
   );
 
 const line = ({ read, prefix }) =>
@@ -273,7 +274,7 @@ const identify =
   () =>
     pipe(
       "SSH-2.0-grucloud",
-      tap((local) => socket.write(local + "\r\n")),
+      tap(pipe(append("\r\n"), socket.write.bind(socket))),
       (local) =>
         pipe(
           0,

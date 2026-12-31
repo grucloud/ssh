@@ -74,7 +74,7 @@ test(
       get("stdout"),
       trim,
       tap(assertMatch(/^\/tmp\/gru-ssh\.[A-Za-z0-9]{10}$/)),
-      tryCatch(transfer(sftp), undefined, (path) => sftp.exec("rm -- " + path))
+      tryCatch(transfer(sftp), undefined, (path) => sftp.exec(`rm -- ${path}`))
     )
   )
 );
