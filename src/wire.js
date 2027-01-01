@@ -35,10 +35,7 @@ export const encodeSshString = pipe(
   Buffer.concat
 );
 
-export const readSshText = pipe(
-  callProp("readSshString"),
-  callProp("toString")
-);
+export const readSshText = pipe(callProp("readSshString"), String);
 
 const readPacketBytes = (data, cursor) => (length) =>
   pipe(

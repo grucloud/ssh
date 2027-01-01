@@ -190,7 +190,7 @@ export const runChannel = ({ wire, kind, value, task }) =>
     requestChannel(kind, value, task)
   )();
 
-const output = pipe(Buffer.concat, callProp("toString"));
+const output = pipe(Buffer.concat, String);
 
 const finish = pipe(
   evolve({ stdout: output, stderr: output }),
