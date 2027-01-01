@@ -26,6 +26,7 @@ import {
   noop,
   unless,
   assign,
+  evolve,
   all,
   reject,
 } from "riocuru";
@@ -192,10 +193,7 @@ export const runChannel = ({ wire, kind, value, task }) =>
 const output = pipe(Buffer.concat, callProp("toString"));
 
 const finish = pipe(
-  assign({
-    stdout: pipe(get("stdout"), output),
-    stderr: pipe(get("stderr"), output),
-  }),
+  evolve({ stdout: output, stderr: output }),
   unless(
     eq(get("code"), 0),
     pipe(
